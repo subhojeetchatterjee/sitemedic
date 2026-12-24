@@ -25,7 +25,9 @@
     "dev": "tsc -p tsconfig.json --watch",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "prepublishOnly": "npm run build && npm test"
+    "prepublishOnly": "npm run build && npm test",
+    "eval": "npm run build && node evals/run.mjs",
+    "eval:check": "npm run build && node evals/run.mjs --check"
   },
   "keywords": [
     "sre",

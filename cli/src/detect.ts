@@ -13,6 +13,7 @@ export type SignalKind =
   | "port_in_use"
   | "missing_module"
   | "build_error"
+  | "lint_error"
   | "test_failure"
   | "runtime_error"
   | "crash";
@@ -44,6 +45,7 @@ const KIND_LABEL: Record<SignalKind, string> = {
   port_in_use: "port already in use",
   missing_module: "missing dependency",
   build_error: "build error",
+  lint_error: "lint error",
   test_failure: "test failure",
   runtime_error: "runtime error",
   crash: "process crashed",
@@ -70,6 +72,19 @@ const TRIGGERS: RegExp[] = [
   /Unhandled(?:Promise)?Rejection|unhandled rejection/i,
   /^\s*⨯ /,
   /^\s*(?:×|✗|✕|✖) \S/,
+  // unittest
+  /^(?:FAIL|ERROR): \S+ \(/,
+  // ESLint (stylish), ruff, mypy
+  /^\s+\d+:\d+\s+error\s+\S/,
+  /^Found \d+ errors?\b/,
+  /^\S+\.pyi?:\d+(?::\d+)?: error: /,
+  /^\S+\.pyi?:\d+:\d+: [A-Z]+\d+ /,
+  // esbuild / Vite / webpack / Next.js
+  /^\s*✘ \[ERROR\]/,
+  /^\[vite\].*(?:error|Error)/,
+  /^ERROR in \S/,
+  /^Failed to compile/,
+  /^error during build:/,
 ];
 
 export function isTrigger(line: string): boolean {
@@ -156,6 +171,8 @@ const NODE_ERR_RE = /^\s*(?:Uncaught\s+)?((?:[A-Za-z_$][\w$]*)?(?:Error|Exceptio
 
 function packageFromSpecifier(spec: string): string | null {
   if (spec.startsWith(".") || spec.startsWith("/") || spec.startsWith("node:") || /^[A-Za-z]:[\\/]/.test(spec)) return null;
+  // Path aliases (@/lib, ~/x) and package.json subpath imports (#x) are project code.
+  if (/^(?:@\/|~\/|#)/.test(spec)) return null;
   const parts = spec.split("/");
   return spec.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] ?? null);
 }
@@ -251,6 +268,128 @@ function detectTsc(lines: string[], root: string): Draft | null {
   };
 }
 
+function detectUnittest(lines: string[], root: string): Draft | null {
+  const failed: string[] = [];
+  for (const line of lines) {
+    const m = /^(?:FAIL|ERROR): (\S+) \(([^)]+)\)/.exec(line);
+    if (m) failed.push(`${m[2]!.split(".").slice(-2, -1)[0] ?? m[2]}.${m[1]}`);
+  }
+  if (!failed.length || !lines.some((l) => /^(?:FAILED \((?:failures|errors)=|Ran \d+ tests?)/.test(l))) return null;
+  // The exception line closing the first traceback ("AssertionError: 30.0 != 40.0").
+  const start = lines.findIndex((l) => /^(?:FAIL|ERROR): /.test(l));
+  const exc = lines.slice(start).find((l) => PY_EXC_RE.test(l.trim()));
+  const unique = [...new Set(failed)];
+  return {
+    kind: "test_failure",
+    language: "python",
+    title: unique.length > 1 ? `${unique.length} unittest tests failed` : `unittest: ${unique[0]} failed`,
+    message: exc?.trim() ?? unique[0]!,
+    locations: pythonLocations(lines.slice(start), root),
+  };
+}
+
+function detectLint(lines: string[], root: string): Draft | null {
+  const errors: Array<{ loc: Location | null; msg: string; rule?: string }> = [];
+  let language: Language = "node";
+  let tool = "ESLint";
+  let currentFile: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    // ESLint stylish: a file header, then "  3:7  error  message  rule".
+    if (/^(?:[A-Za-z]:)?[\/.]?[\w.@~/\\-]+\.[cm]?[jt]sx?$/.test(line.trim()) && !line.startsWith(" ")) {
+      currentFile = normalizeFile(line.trim(), root);
+      continue;
+    }
+    let m = /^\s+(\d+):(\d+)\s+error\s+(.+?)(?:\s{2,}(\S+))?\s*$/.exec(line);
+    if (m && currentFile) {
+      errors.push({ loc: { file: currentFile, line: Number(m[1]), column: Number(m[2]) }, msg: m[3]!, rule: m[4] });
+      continue;
+    }
+    // mypy: "app.py:12: error: Incompatible return value type  [return-value]"
+    m = /^(.+?\.pyi?):(\d+)(?::(\d+))?: error: (.+?)(?:\s+\[([\w-]+)\])?$/.exec(line);
+    if (m) {
+      language = "python";
+      tool = "mypy";
+      const file = normalizeFile(m[1]!, root);
+      errors.push({ loc: file ? { file, line: Number(m[2]), column: m[3] ? Number(m[3]) : undefined } : null, msg: m[4]!, rule: m[5] });
+      continue;
+    }
+    // ruff (concise): "app.py:1:8: F401 [*] `os` imported but unused"
+    m = /^(.+?\.pyi?):(\d+):(\d+): ([A-Z]+\d+) (?:\[\*\] )?(.*)$/.exec(line);
+    if (m) {
+      language = "python";
+      tool = "ruff";
+      const file = normalizeFile(m[1]!, root);
+      errors.push({ loc: file ? { file, line: Number(m[2]), column: Number(m[3]) } : null, msg: m[5]!, rule: m[4] });
+      continue;
+    }
+    // ruff (full): "F401 [*] `os` imported but unused" then " --> app.py:1:8"
+    m = /^\s*-->\s+(.+?\.pyi?):(\d+):(\d+)/.exec(line);
+    const head = /^([A-Z]+\d+) (?:\[\*\] )?(.*)$/.exec(lines[i - 1]?.trim() ?? "");
+    if (m && head) {
+      language = "python";
+      tool = "ruff";
+      const file = normalizeFile(m[1]!, root);
+      errors.push({ loc: file ? { file, line: Number(m[2]), column: Number(m[3]) } : null, msg: head[2]!, rule: head[1] });
+    }
+  }
+  if (!errors.length) return null;
+  // Real type errors from mypy are build errors; lint findings are lint errors.
+  const kind: SignalKind = tool === "mypy" ? "build_error" : "lint_error";
+  const first = errors[0]!;
+  const locs: Location[] = [];
+  for (const e of errors) addLoc(locs, e.loc);
+  return {
+    kind,
+    language,
+    title: errors.length === 1 ? `${tool}: ${first.rule ?? "error"}` : `${errors.length} ${tool} errors`,
+    message: `${first.msg}${first.rule ? ` (${first.rule})` : ""}`,
+    locations: locs,
+  };
+}
+
+function detectBundler(lines: string[], root: string): Draft | null {
+  let message: string | null = null;
+  let title = "Build failed";
+  const locs: Location[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    // esbuild (also Vite's dep optimizer): "✘ [ERROR] Expected ';'" then "    src/a.ts:3:8:"
+    let m = /^\s*✘ \[ERROR\] (.*)$/.exec(line);
+    if (m) {
+      message ??= m[1]!.trim();
+      title = "esbuild error";
+      continue;
+    }
+    // Vite: "[vite] Internal server error: …" / "[plugin:vite:esbuild] Transform failed…"
+    m = /^\[(?:vite|plugin:[\w:-]+)\]:? (?:Internal server error: )?(.*)$/.exec(line);
+    if (m && /error|fail|unexpected|cannot|could not|does not/i.test(m[1]!)) {
+      message ??= m[1]!.trim();
+      title = "Vite error";
+      continue;
+    }
+    // webpack: "ERROR in ./src/index.js 3:0-24" + next line; Next.js: "⨯ ./app/page.tsx:3:1"
+    m = /^(?:ERROR in|\s*⨯) (\.{0,2}\/?[\w.@~/\\-]+\.[\w]+)(?::(\d+):(\d+)| (\d+):(\d+)(?:-\d+)?)?\s*$/.exec(line);
+    if (m) {
+      const file = normalizeFile(m[1]!, root);
+      const ln = m[2] ?? m[4];
+      const col = m[3] ?? m[5];
+      if (file) addLoc(locs, { file, line: ln ? Number(ln) : 1, column: col ? Number(col) : undefined });
+      const next = lines.slice(i + 1).find((l) => l.trim());
+      message ??= next?.trim() ?? line.trim();
+      title = line.trim().startsWith("ERROR in") ? "webpack error" : "Next.js build error";
+      continue;
+    }
+    if (/^(?:Failed to compile|error during build:)/.test(line.trim())) {
+      const next = lines.slice(i + 1).find((l) => l.trim());
+      if (next && !message) message = next.trim();
+    }
+  }
+  if (!message) return null;
+  for (const l of genericLocations(lines, root)) addLoc(locs, l);
+  return { kind: "build_error", language: "node", title, message, locations: locs };
+}
+
 function detectPytest(lines: string[], root: string): Draft | null {
   const failed: string[] = [];
   let reason = "";
@@ -300,9 +439,11 @@ function detectJsTests(lines: string[], root: string): Draft | null {
   ].find((i) => i >= 0);
   const errLine = errIdx === undefined ? undefined : withDetail(lines, errIdx);
   const uniqueTests = [...new Set(testNames)];
-  const locs = genericLocations(lines, root);
-  // Prefer locations inside the failing test files' neighbours (the code under test) last;
-  // test files first is fine since the model reads both.
+  // Stack frames first (innermost project frame = where it threw); node --test's
+  // "test at file:line" points at the test's declaration, so it goes last.
+  const isDecl = (l: string) => /^\s*test at /.test(l);
+  const locs = genericLocations(lines.filter((l) => !isDecl(l)), root);
+  for (const l of genericLocations(lines.filter(isDecl), root)) addLoc(locs, l);
   return {
     kind: "test_failure",
     language: "node",
@@ -404,7 +545,10 @@ export function classify(
     detectPort(text) ??
     detectMissingModule(lines, opts.root) ??
     detectTsc(lines, opts.root) ??
+    detectUnittest(lines, opts.root) ??
     detectPytest(lines, opts.root) ??
+    detectLint(lines, opts.root) ??
+    detectBundler(lines, opts.root) ??
     detectJsTests(lines, opts.root) ??
     detectPythonTraceback(lines, opts.root) ??
     detectNodeError(lines, opts.root);
@@ -446,7 +590,7 @@ function trimBlank(lines: string[]): string[] {
 
 /** Pick the most actionable signal of several (used by `run` mode). */
 export function primarySignal(signals: Signal[]): Signal | undefined {
-  const order: SignalKind[] = ["port_in_use", "missing_module", "build_error", "runtime_error", "test_failure", "crash"];
+  const order: SignalKind[] = ["port_in_use", "missing_module", "build_error", "runtime_error", "test_failure", "lint_error", "crash"];
   return [...signals].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
 }
 

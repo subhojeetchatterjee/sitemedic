@@ -1,0 +1,8 @@
+{
+  "description": "Line total reads item.quantity, but cart items use qty: total is NaN.",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}

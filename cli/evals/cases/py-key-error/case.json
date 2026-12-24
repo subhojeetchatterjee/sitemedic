@@ -1,0 +1,14 @@
+{
+  "description": "normalize() reads record['e-mail'], but the data uses 'email'.",
+  "language": "python",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-t",
+    "."
+  ]
+}

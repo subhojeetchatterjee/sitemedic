@@ -1,0 +1,8 @@
+{
+  "description": "paginate() slices one item too many.",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}

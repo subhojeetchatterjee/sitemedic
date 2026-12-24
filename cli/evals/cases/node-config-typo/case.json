@@ -1,0 +1,8 @@
+{
+  "description": "boot() reads config.sever.port; the key is server.",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}

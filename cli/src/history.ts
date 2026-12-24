@@ -37,6 +37,8 @@ export interface IncidentRecord {
   files?: string[];
   /** Model that diagnosed it, tokens used and estimated USD (null = unknown price). */
   model?: string;
+  /** Investigation tool calls the model made. */
+  steps?: number;
   tokens?: number;
   cost?: number | null;
   report?: string;

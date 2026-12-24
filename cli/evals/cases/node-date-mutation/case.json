@@ -1,0 +1,8 @@
+{
+  "description": "addDays() mutates its argument, so later due dates accumulate.",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "description": "Percent coupons subtract the percentage as an amount.",
+  "language": "python",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-t",
+    "."
+  ]
+}

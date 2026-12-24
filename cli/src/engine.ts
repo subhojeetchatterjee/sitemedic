@@ -142,7 +142,7 @@ export class Engine {
         const steps = diag.trace.filter((t) => !["propose_fix", "cannot_fix", "budget"].includes(t.tool)).length;
         const tokens = totalTokens(diag.spend.usage);
         reporter.note(`${steps} step${steps === 1 ? "" : "s"} · ${formatTokens(tokens)} tokens · ${formatCost(diag.spend.cost)}`);
-        record = { ...record, model: this.d.model.name, tokens, cost: diag.spend.cost };
+        record = { ...record, model: this.d.model.name, steps, tokens, cost: diag.spend.cost };
       }
     }
 

@@ -1,0 +1,8 @@
+{
+  "description": "displayName() uses the user before awaiting findUser().",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}
