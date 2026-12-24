@@ -1,0 +1,8 @@
+{
+  "description": "post.mjs imports a named slugify, but slug.mjs only has a default export.",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}

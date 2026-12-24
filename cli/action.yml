@@ -1,0 +1,64 @@
+name: SiteMedic
+description: When a command fails in CI, diagnose it and suggest the fix on the pull request. Never commits.
+branding:
+  icon: activity
+  color: green
+inputs:
+  command:
+    description: The command to run, e.g. "npm test" or "pytest -x".
+    required: true
+  provider:
+    description: auto | gemini | claude
+    default: auto
+  model:
+    description: Model override (optional).
+    default: ""
+  gemini-api-key:
+    description: Gemini API key (or set GEMINI_API_KEY in env).
+    default: ""
+  anthropic-api-key:
+    description: Anthropic API key (or set ANTHROPIC_API_KEY in env).
+    default: ""
+  github-token:
+    description: Token used to post the review. Needs pull-requests write.
+    default: ${{ github.token }}
+  post-review:
+    description: Post suggestions on the pull request ("true"/"false").
+    default: "true"
+  working-directory:
+    description: Project root.
+    default: .
+  version:
+    description: sitemedic npm version to run.
+    default: latest
+runs:
+  using: composite
+  steps:
+    - name: Run with SiteMedic
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        # Inputs reach the script through env, never by text substitution, so a
+        # command or model name cannot inject shell code.
+        SITEMEDIC_COMMAND: ${{ inputs.command }}
+        SITEMEDIC_VERSION: ${{ inputs.version }}
+        SITEMEDIC_POST_REVIEW: ${{ inputs.post-review }}
+        SITEMEDIC_PROVIDER: ${{ inputs.provider }}
+        SITEMEDIC_MODEL_INPUT: ${{ inputs.model }}
+        INPUT_GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        INPUT_ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        if [ -n "$INPUT_GEMINI_API_KEY" ]; then export GEMINI_API_KEY="$INPUT_GEMINI_API_KEY"; fi
+        if [ -n "$INPUT_ANTHROPIC_API_KEY" ]; then export ANTHROPIC_API_KEY="$INPUT_ANTHROPIC_API_KEY"; fi
+        if [ -n "$SITEMEDIC_MODEL_INPUT" ]; then export SITEMEDIC_MODEL="$SITEMEDIC_MODEL_INPUT"; fi
+        args=(ci)
+        if [ "$SITEMEDIC_POST_REVIEW" = "true" ]; then args+=(--github); fi
+        npx --yes "sitemedic@${SITEMEDIC_VERSION}" "${args[@]}" -- "$SITEMEDIC_COMMAND"
+    - name: Upload the proposed patch
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: sitemedic-fix
+        path: ${{ inputs.working-directory }}/.sitemedic/ci/
+        if-no-files-found: ignore

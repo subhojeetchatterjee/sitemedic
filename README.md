@@ -8,6 +8,25 @@ Built for the Google Cloud + Gemini hackathon.
 
 ---
 
+## Use SiteMedic in your own project (local CLI)
+
+SiteMedic also ships as an npm package that runs in **your** codebase while you develop. It wraps your dev server or test command. When something breaks, it warns you right away, diagnoses the cause with Gemini, Claude or a local Ollama model by reading your code, and fixes it only after you approve. Nothing is deployed and no GCP project is needed.
+
+```bash
+npm install --save-dev sitemedic
+export GEMINI_API_KEY=...                 # https://aistudio.google.com/apikey
+# or Claude: ant auth login (or set ANTHROPIC_API_KEY)
+npx sitemedic watch -- npm run dev        # live: crashes, runtime errors, port conflicts, missing deps
+npx sitemedic run -- npm test             # one-shot: fix, then re-run until green (works with pytest too)
+npx sitemedic ci --github -- npm test     # in CI: post the fix as PR suggestions (never applies it)
+```
+
+Every fix is shown as a diff first, is backed up, and can be undone with `sitemedic undo`. See [`cli/README.md`](cli/README.md) for the full guide and safety model. There is also a [VS Code extension](vscode/README.md) that shows breakages in the Problems panel and opens fixes in the diff editor.
+
+The rest of this README covers the **cloud agent**: production incident response with Dynatrace and Cloud Run.
+
+---
+
 ## Architecture Overview
 
 ```
@@ -28,6 +47,8 @@ Dynatrace MCP  ──►  Gemini 2.5 Pro (ReAct loop)  ──►  Human Approval
 | `config/` | YAML | Per-environment configuration (dev / staging / prod) |
 | `infra/` | Shell + Terraform | GCP infrastructure and Cloud Run deploy scripts |
 | `scripts/` | Python | Chaos testing, load testing, analytics seeding |
+| `cli/` | TypeScript (npm `sitemedic`) | Local dev-loop agent: wrap a dev server/test command, diagnose with Gemini, Claude or Ollama, fix with approval; CI mode and GitHub Action |
+| `vscode/` | TypeScript (VS Code extension) | Editor front end for the CLI (`--ide` protocol): Problems panel, diff view, Apply / Reject |
 
 ### Agent flow
 

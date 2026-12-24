@@ -1,0 +1,14 @@
+{
+  "description": "invoice.py imports parse_price, but utils defines parse_amount.",
+  "language": "python",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-t",
+    "."
+  ]
+}

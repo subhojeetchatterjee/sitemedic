@@ -1,0 +1,14 @@
+{
+  "description": "mean() uses floor division.",
+  "language": "python",
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-t",
+    "."
+  ]
+}

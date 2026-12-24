@@ -1,0 +1,8 @@
+{
+  "description": "index.js requires ./lib/formater (misspelled); the file is lib/formatter.js.",
+  "language": "node",
+  "command": [
+    "node",
+    "--test"
+  ]
+}

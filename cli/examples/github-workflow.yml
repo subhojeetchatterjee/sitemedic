@@ -1,0 +1,26 @@
+# Copy to .github/workflows/sitemedic.yml in your project.
+# When the tests fail on a pull request, SiteMedic diagnoses the failure and
+# posts the fix as suggestions; the job still fails until someone fixes it.
+name: tests
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write # to post the review
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - uses: subhojeetchatterjee/sitemedic/cli@main
+        with:
+          command: npm test
+          # Pick one provider; store the key as a repository secret.
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
