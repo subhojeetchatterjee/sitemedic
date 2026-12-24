@@ -59,19 +59,7 @@ export async function runSession(d: SessionDeps): Promise<number> {
       return 0;
     }
 
-    const primary =
-      primarySignal(signals) ??
-      classify(tail, { root: ws.root, exitCode: code }) ??
-      ({
-        kind: "crash",
-        language: "unknown",
-        title: `exited with code ${code}`,
-        message: `exit code ${code}`,
-        excerpt: tail.slice(-40),
-        locations: [],
-        exitCode: code,
-        fingerprint: `exit-${code}`,
-      } satisfies Signal);
+    const primary = failureSignal(code, signals, tail, ws.root);
 
     if (lastFix) {
       const same = primary.fingerprint === lastFix.fingerprint;
@@ -114,7 +102,32 @@ export async function runSession(d: SessionDeps): Promise<number> {
   }
 }
 
-function runOnce(d: SessionDeps): Promise<{ code: number | null; signals: Signal[]; tail: string[]; interrupted?: boolean }> {
+/** The signal that best explains a failed run (falls back to the exit code). */
+export function failureSignal(code: number | null, signals: Signal[], tail: string[], root: string): Signal {
+  return (
+    primarySignal(signals) ??
+    classify(tail, { root, exitCode: code }) ?? {
+      kind: "crash",
+      language: "unknown",
+      title: `exited with code ${code}`,
+      message: `exit code ${code}`,
+      excerpt: tail.slice(-40),
+      locations: [],
+      exitCode: code,
+      fingerprint: `exit-${code}`,
+    }
+  );
+}
+
+export interface RunResult {
+  code: number | null;
+  signals: Signal[];
+  tail: string[];
+  interrupted?: boolean;
+}
+
+/** Run the command once, collecting signals. */
+export function runOnce(d: Pick<SessionDeps, "argv" | "shell" | "ws" | "config" | "prompter" | "passthrough">): Promise<RunResult> {
   return new Promise((resolve) => {
     const signals: Signal[] = [];
     const monitor = new Monitor({ root: d.ws.root, ignore: d.config.ignoreOutput.map((r) => new RegExp(r)) });

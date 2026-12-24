@@ -13,6 +13,7 @@ import { formatCost, formatTokens } from "./pricing.js";
 import { createModel, resolveModelName, resolveProvider } from "./providers.js";
 import { restoreFromManifest } from "./remediate.js";
 import { TerminalPrompter } from "./runner.js";
+import { ciSession } from "./ci.js";
 import { runSession, watchSession } from "./session.js";
 import { Reporter, c } from "./ui.js";
 import { parseArgs } from "./args.js";
@@ -23,6 +24,7 @@ const HELP = `${c.bold("sitemedic")} — catches what breaks while you develop, 
 ${c.bold("Usage")}
   sitemedic watch [options] [-- <command>]   Wrap a dev server or test watcher; handle each breakage live
   sitemedic run   [options] [-- <command>]   Run once (tests, build); fix and re-run until it passes
+  sitemedic ci    [options]  -- <command>     In CI: on failure, diagnose and publish the fix (never applies it)
   sitemedic init                             Create ${CONFIG_FILE} and ignore ${STATE_DIR}/
   sitemedic undo [incident] [--force]        Revert the files changed by a fix (default: the latest)
   sitemedic history                          List recent incidents
@@ -35,12 +37,15 @@ ${c.bold("Options")}
   --verify <command>    Command that must pass for a fix to count as verified (watch mode)
   --max-attempts <n>    Fix/re-run cycles in run mode (default ${DEFAULT_CONFIG.maxAttempts})
   --cwd <dir>           Project root (default: current directory)
+  --github              ci: post the fix as suggestions on the pull request (GitHub Actions)
+  --out <dir>           ci: where to write report.md and fix.patch (default ${STATE_DIR}/ci)
 
 ${c.bold("Examples")}
   sitemedic watch -- npm run dev
   sitemedic watch -- uvicorn app.main:app --reload
   sitemedic run -- npm test
   sitemedic run -- pytest -x
+  sitemedic ci --github -- npm test
 
 Diagnosis uses Gemini or Claude:
   Gemini  GEMINI_API_KEY (https://aistudio.google.com/apikey), or
@@ -95,6 +100,29 @@ async function main(argv: string[]): Promise<number> {
   };
 
   switch (command) {
+    case "ci": {
+      const config = loadConfig(root, overrides);
+      const argvCmd = rest.length ? rest : defaultCommand(root, "run", undefined);
+      if (!argvCmd) {
+        reporter.fail("no command given. Example: sitemedic ci --github -- npm test");
+        return 2;
+      }
+      const shell = argvCmd.length === 1 && /\s/.test(argvCmd[0]!);
+      const choice = createModel(config);
+      if (choice.warning) reporter.warn(choice.warning);
+      const result = await ciSession({
+        argv: argvCmd,
+        shell,
+        ws: new Workspace(root, { protectedPaths: config.protectedPaths }),
+        config,
+        reporter,
+        model: choice.model,
+        github: Boolean(opts.github),
+        outDir: opts.out as string | undefined,
+      });
+      return result.code;
+    }
+
     case "watch":
     case "run": {
       const config = loadConfig(root, overrides);

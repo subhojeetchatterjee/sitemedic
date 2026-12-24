@@ -7,7 +7,8 @@ export interface Parsed {
   rest: string[];
 }
 
-const VALUE_OPTS = new Set(["provider", "model", "diagnose", "verify", "max-attempts", "cwd"]);
+const VALUE_OPTS = new Set(["provider", "model", "diagnose", "verify", "max-attempts", "cwd", "out"]);
+const WRAPPING = new Set(["watch", "run", "ci"]);
 
 export function parseArgs(argv: string[]): Parsed {
   const [command = "help", ...tail] = argv;
@@ -36,7 +37,7 @@ export function parseArgs(argv: string[]): Parsed {
       continue;
     }
     // First bare word starts the wrapped command for watch/run.
-    if (command === "watch" || command === "run") {
+    if (WRAPPING.has(command)) {
       rest = tail.slice(i);
       break;
     }
