@@ -1,0 +1,98 @@
+{
+  "name": "sitemedic-vscode",
+  "displayName": "SiteMedic",
+  "description": "Catches what breaks while you develop, explains it, and fixes it after you approve the diff.",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "publisher": "sitemedic",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/subhojeetchatterjee/sitemedic.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Testing",
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "sitemedic.watch",
+        "title": "Watch a command (dev server)",
+        "category": "SiteMedic"
+      },
+      {
+        "command": "sitemedic.run",
+        "title": "Run once (tests, build)",
+        "category": "SiteMedic"
+      },
+      {
+        "command": "sitemedic.restart",
+        "title": "Restart the command",
+        "category": "SiteMedic"
+      },
+      {
+        "command": "sitemedic.stop",
+        "title": "Stop",
+        "category": "SiteMedic"
+      },
+      {
+        "command": "sitemedic.showOutput",
+        "title": "Show output",
+        "category": "SiteMedic"
+      }
+    ],
+    "configuration": {
+      "title": "SiteMedic",
+      "properties": {
+        "sitemedic.watchCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Command for 'Watch' (e.g. npm run dev). Empty: use sitemedic.config.json or package.json scripts."
+        },
+        "sitemedic.runCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Command for 'Run once' (e.g. npm test). Empty: the package.json test script."
+        },
+        "sitemedic.cliPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to sitemedic's dist/cli.js. Empty: the project's node_modules/sitemedic, else npx sitemedic."
+        },
+        "sitemedic.provider": {
+          "type": "string",
+          "enum": [
+            "",
+            "auto",
+            "gemini",
+            "claude",
+            "ollama"
+          ],
+          "default": "",
+          "description": "Model provider (empty: sitemedic.config.json / auto)."
+        },
+        "sitemedic.nodePath": {
+          "type": "string",
+          "default": "node",
+          "description": "Node.js executable used to run the CLI."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p tsconfig.test.json && node --test out-test/test/protocol.test.js",
+    "vscode:prepublish": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
