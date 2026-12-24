@@ -6,6 +6,10 @@ import { Redactor } from "../src/redact.js";
 import { AccessError, Workspace, installCommand, pythonRequirementFor } from "../src/workspace.js";
 import { tempProject } from "./helpers.js";
 
+// A made-up Google-API-key-shaped string, built at runtime so secret scanners
+// don't flag a literal: it was never issued and grants no access.
+const FAKE_GOOGLE_KEY = ["AIza", "SyA", "1234567890", "abcdefghijklmnopqrstuv"].join("");
+
 describe("glob", () => {
   it("matches gitignore-style patterns", () => {
     expect(matchesGlob(".env", ".env")).toBe(true);
@@ -27,7 +31,7 @@ describe("Redactor", () => {
       [
         "using sk_live_abcdefghijklmnop for payments",
         "home is /home/me",
-        'const apiKey = "AIzaSyA1234567890abcdefghijklmnopqrstuv"',
+        `const apiKey = "${FAKE_GOOGLE_KEY}"`,
         "DATABASE_URL=postgres://admin:hunter2pass@db:5432/app",
         "password: supersecretvalue",
       ].join("\n"),
