@@ -21,7 +21,7 @@ npx sitemedic run -- npm test             # one-shot: fix, then re-run until gre
 npx sitemedic ci --github -- npm test     # in CI: post the fix as PR suggestions (never applies it)
 ```
 
-Every fix is shown as a diff first, is backed up, and can be undone with `sitemedic undo`. See [`cli/README.md`](cli/README.md) for the full guide and safety model. There is also a [VS Code extension](vscode/README.md) that shows breakages in the Problems panel and opens fixes in the diff editor.
+Every fix is shown as a diff first, is backed up, and can be undone with `sitemedic undo`. See [`cli/README.md`](cli/README.md) for the full guide and safety model. Releases are published from GitHub Actions without stored tokens; see [`RELEASING.md`](RELEASING.md). There is also a [VS Code extension](vscode/README.md) that shows breakages in the Problems panel and opens fixes in the diff editor.
 
 The rest of this README covers the **cloud agent**: production incident response with Dynatrace and Cloud Run.
 
