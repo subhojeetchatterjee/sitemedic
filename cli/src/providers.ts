@@ -2,10 +2,12 @@
  * Picks the model provider (Gemini or Claude) and builds the ChatModel.
  *
  * provider "auto": Gemini if its credentials are set, else Claude if
- * Anthropic credentials are in the environment. An `ant auth login`
- * profile is not visible from the environment, so with only that sign-in,
- * set "provider": "claude".
+ * Anthropic credentials are in the environment or an `ant auth login`
+ * profile exists.
  */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { ClaudeModel } from "./claude.js";
 import { DEFAULT_MODELS, type Config } from "./config.js";
 import { GeminiModel, geminiCredentialsFromEnv, type ChatModel } from "./llm.js";
@@ -18,10 +20,41 @@ export function claudeCredentialsInEnv(env: NodeJS.ProcessEnv = process.env): bo
   return Boolean(env.ANTHROPIC_FEDERATION_RULE_ID && env.ANTHROPIC_ORGANIZATION_ID && (env.ANTHROPIC_IDENTITY_TOKEN_FILE || env.ANTHROPIC_IDENTITY_TOKEN));
 }
 
-export function resolveProvider(config: Pick<Config, "provider">, env: NodeJS.ProcessEnv = process.env): Provider | null {
+/** Where the Anthropic SDK and `ant` keep profiles (same lookup order as the SDK). */
+export function anthropicConfigDir(env: NodeJS.ProcessEnv = process.env, platform = process.platform): string | null {
+  if (env.ANTHROPIC_CONFIG_DIR) return env.ANTHROPIC_CONFIG_DIR;
+  if (platform === "win32") {
+    if (env.APPDATA) return path.join(env.APPDATA, "Anthropic");
+    if (env.USERPROFILE) return path.join(env.USERPROFILE, "AppData", "Roaming", "Anthropic");
+    return null;
+  }
+  if (env.XDG_CONFIG_HOME) return path.join(env.XDG_CONFIG_HOME, "anthropic");
+  const home = env.HOME || os.homedir();
+  return home ? path.join(home, ".config", "anthropic") : null;
+}
+
+/**
+ * Has `ant auth login` set up a profile? Only checks that a profile config
+ * file exists (configs/<profile>.json); credentials are never read here.
+ */
+export function antProfileExists(env: NodeJS.ProcessEnv = process.env): boolean {
+  const dir = anthropicConfigDir(env);
+  if (!dir) return false;
+  try {
+    return fs.readdirSync(path.join(dir, "configs")).some((f) => f.endsWith(".json"));
+  } catch {
+    return false;
+  }
+}
+
+export function resolveProvider(
+  config: Pick<Config, "provider">,
+  env: NodeJS.ProcessEnv = process.env,
+  hasAntProfile: () => boolean = () => antProfileExists(env),
+): Provider | null {
   if (config.provider !== "auto") return config.provider;
   if (geminiCredentialsFromEnv(env)) return "gemini";
-  if (claudeCredentialsInEnv(env)) return "claude";
+  if (claudeCredentialsInEnv(env) || hasAntProfile()) return "claude";
   return null;
 }
 
@@ -59,5 +92,4 @@ export function createModel(config: Config, env: NodeJS.ProcessEnv = process.env
   return { provider, model: new ClaudeModel(name, { effort: config.effort }), warning };
 }
 
-export const NO_MODEL_HINT =
-  "Set GEMINI_API_KEY, or ANTHROPIC_API_KEY (or run `ant auth login` and set \"provider\": \"claude\"), to let SiteMedic diagnose and fix this.";
+export const NO_MODEL_HINT = "Set GEMINI_API_KEY, or run `ant auth login` (or set ANTHROPIC_API_KEY), to let SiteMedic diagnose and fix this.";

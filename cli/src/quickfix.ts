@@ -5,7 +5,7 @@
 import type { Signal } from "./detect.js";
 import type { FixPlan } from "./plan.js";
 import { pidsOnPort, processCommand } from "./remediate.js";
-import { detectNodeManager, nodeDependencyDeclared, pythonRequirementFor } from "./workspace.js";
+import { detectNodeManager, nodeDependencyDeclared, packageDirFor, pythonRequirementFor } from "./workspace.js";
 
 export function quickFix(signal: Signal, root: string): FixPlan | null {
   if (signal.kind === "port_in_use" && signal.port) {
@@ -34,28 +34,34 @@ export function quickFix(signal: Signal, root: string): FixPlan | null {
   }
 
   if (signal.kind === "missing_module" && signal.module) {
-    if (signal.language === "node" && nodeDependencyDeclared(root, signal.module)) {
-      const pm = detectNodeManager(root);
+    const file = signal.locations[0]?.file;
+    const nodeDir = packageDirFor(root, file, "node");
+    const declaredIn = [nodeDir, "."].find((d) => nodeDependencyDeclared(root, signal.module!, d));
+    if (signal.language === "node" && declaredIn !== undefined) {
+      const pm = detectNodeManager(root, declaredIn);
+      const where = declaredIn === "." ? "package.json" : `${declaredIn}/package.json`;
       return {
-        summary: `'${signal.module}' is declared in package.json but not installed; run ${pm} install.`,
+        summary: `'${signal.module}' is declared in ${where} but not installed; run ${pm} install.`,
         rootCause: `node_modules is out of date with package.json (dependency added or switched branches without reinstalling).`,
         confidence: 0.9,
         actions: [
-          { type: "install_dependency", ecosystem: "node", packages: [], reason: "install the declared dependencies" },
+          { type: "install_dependency", ecosystem: "node", packages: [], ...(declaredIn !== "." ? { dir: declaredIn } : {}), reason: "install the declared dependencies" },
           { type: "restart", reason: "reload with the installed package" },
         ],
         source: "builtin",
       };
     }
     if (signal.language === "python") {
-      const req = pythonRequirementFor(root, signal.module);
+      const pyDir = packageDirFor(root, file, "python");
+      const reqDir = [pyDir, "."].find((d) => pythonRequirementFor(root, signal.module!, d));
+      const req = reqDir !== undefined ? pythonRequirementFor(root, signal.module, reqDir) : null;
       if (req) {
         return {
           summary: `'${signal.module}' is a declared requirement (${req}) but is not installed in this environment.`,
           rootCause: "The active Python environment is missing a declared dependency.",
           confidence: 0.85,
           actions: [
-            { type: "install_dependency", ecosystem: "python", packages: [req.replace(/\s+/g, "")], reason: "install the declared requirement" },
+            { type: "install_dependency", ecosystem: "python", packages: [req.replace(/\s+/g, "")], ...(reqDir && reqDir !== "." ? { dir: reqDir } : {}), reason: "install the declared requirement" },
             { type: "restart", reason: "reload with the installed package" },
           ],
           source: "builtin",

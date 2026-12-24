@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import type { Price } from "./pricing.js";
 
 export const CONFIG_FILE = "sitemedic.config.json";
 export const STATE_DIR = ".sitemedic";
@@ -34,6 +35,10 @@ export interface Config {
   command?: string;
   /** Extra paths SiteMedic must never read or modify (globs). */
   protectedPaths: string[];
+  /** Stop investigating (and ask for a conclusion) once a diagnosis has cost this much, in USD. 0 = no cap. */
+  maxCostPerIncident: number;
+  /** Price overrides, USD per million tokens, keyed by model-id prefix. */
+  prices?: Record<string, Price>;
   /** Output lines (regex) that should never trigger an incident. */
   ignoreOutput: string[];
   /** `watch` mode: restart a crashed process when project files change. */
@@ -46,6 +51,7 @@ export const DEFAULT_CONFIG: Config = {
   diagnose: "auto",
   maxSteps: 12,
   maxAttempts: 3,
+  maxCostPerIncident: 1,
   verifyWindowMs: 8000,
   protectedPaths: [],
   ignoreOutput: [],

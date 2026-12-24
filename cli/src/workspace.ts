@@ -246,61 +246,103 @@ export class Workspace {
 export type NodeManager = "npm" | "pnpm" | "yarn" | "bun";
 export type PythonManager = "pip" | "uv" | "poetry";
 
-export function detectNodeManager(root: string): NodeManager {
-  if (fs.existsSync(path.join(root, "pnpm-lock.yaml"))) return "pnpm";
-  if (fs.existsSync(path.join(root, "yarn.lock"))) return "yarn";
-  if (fs.existsSync(path.join(root, "bun.lockb")) || fs.existsSync(path.join(root, "bun.lock"))) return "bun";
+const PACKAGE_MARKERS = {
+  node: ["package.json"],
+  python: ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"],
+};
+
+/** Directories from `dir` up to `root` (both inclusive), nearest first. */
+function upTo(root: string, dir: string): string[] {
+  const out: string[] = [];
+  let cur = path.resolve(root, dir);
+  const top = path.resolve(root);
+  if (cur !== top && !cur.startsWith(top + path.sep)) return [top];
+  for (;;) {
+    out.push(cur);
+    if (cur === top) return out;
+    cur = path.dirname(cur);
+  }
+}
+
+/**
+ * The package that owns `file` in a monorepo: the nearest directory (up to the
+ * project root) with a package.json / pyproject.toml. Returns a root-relative
+ * path, "." for the root itself.
+ */
+export function packageDirFor(root: string, file: string | undefined, ecosystem: "node" | "python"): string {
+  if (!file) return ".";
+  for (const d of upTo(root, path.dirname(file))) {
+    if (PACKAGE_MARKERS[ecosystem].some((m) => fs.existsSync(path.join(d, m)))) {
+      return path.relative(root, d).split(path.sep).join("/") || ".";
+    }
+  }
+  return ".";
+}
+
+/** Lockfiles usually live at the workspace root, so look from `dir` upwards. */
+export function detectNodeManager(root: string, dir = "."): NodeManager {
+  for (const d of upTo(root, dir)) {
+    if (fs.existsSync(path.join(d, "pnpm-lock.yaml"))) return "pnpm";
+    if (fs.existsSync(path.join(d, "yarn.lock"))) return "yarn";
+    if (fs.existsSync(path.join(d, "bun.lockb")) || fs.existsSync(path.join(d, "bun.lock"))) return "bun";
+    if (fs.existsSync(path.join(d, "package-lock.json"))) return "npm";
+  }
   return "npm";
 }
 
-export function detectPythonManager(root: string): PythonManager {
-  if (fs.existsSync(path.join(root, "uv.lock"))) return "uv";
-  if (fs.existsSync(path.join(root, "poetry.lock"))) return "poetry";
+export function detectPythonManager(root: string, dir = "."): PythonManager {
+  for (const d of upTo(root, dir)) {
+    if (fs.existsSync(path.join(d, "uv.lock"))) return "uv";
+    if (fs.existsSync(path.join(d, "poetry.lock"))) return "poetry";
+  }
   return "pip";
 }
 
-export function pythonExecutable(root: string): string {
+export function pythonExecutable(root: string, dir = "."): string {
   const win = process.platform === "win32";
-  const inVenv = (dir: string) => path.join(dir, win ? "Scripts/python.exe" : "bin/python");
+  const inVenv = (d: string) => path.join(d, win ? "Scripts/python.exe" : "bin/python");
   if (process.env.VIRTUAL_ENV && fs.existsSync(inVenv(process.env.VIRTUAL_ENV))) return inVenv(process.env.VIRTUAL_ENV);
-  for (const d of [".venv", "venv", "env"]) {
-    const p = inVenv(path.join(root, d));
-    if (fs.existsSync(p)) return p;
+  for (const base of upTo(root, dir)) {
+    for (const d of [".venv", "venv", "env"]) {
+      const p = inVenv(path.join(base, d));
+      if (fs.existsSync(p)) return p;
+    }
   }
   return win ? "python" : "python3";
 }
 
-/** The argv that installs `packages` (or all declared deps when empty). */
+/** The argv that installs `packages` (or all declared deps when empty), run in `dir`. */
 export function installCommand(
   root: string,
   ecosystem: "node" | "python",
   packages: string[],
   dev = false,
+  dir = ".",
 ): string[] {
   if (ecosystem === "node") {
-    const pm = detectNodeManager(root);
+    const pm = detectNodeManager(root, dir);
     if (!packages.length) return [pm, "install"];
     const devFlag = { npm: "--save-dev", pnpm: "-D", yarn: "-D", bun: "-d" }[pm];
     const verb = pm === "npm" ? "install" : "add";
     return [pm, verb, ...(dev ? [devFlag] : []), ...packages];
   }
-  const pm = detectPythonManager(root);
+  const pm = detectPythonManager(root, dir);
   if (pm === "uv") return packages.length ? ["uv", "add", ...(dev ? ["--dev"] : []), ...packages] : ["uv", "sync"];
   if (pm === "poetry") {
     return packages.length ? ["poetry", "add", ...(dev ? ["--group", "dev"] : []), ...packages] : ["poetry", "install"];
   }
-  const py = pythonExecutable(root);
+  const py = pythonExecutable(root, dir);
   if (!packages.length) {
-    const req = fs.existsSync(path.join(root, "requirements.txt")) ? ["-r", "requirements.txt"] : ["-e", "."];
+    const req = fs.existsSync(path.join(root, dir, "requirements.txt")) ? ["-r", "requirements.txt"] : ["-e", "."];
     return [py, "-m", "pip", "install", ...req];
   }
   return [py, "-m", "pip", "install", ...packages];
 }
 
 /** Is a Node package declared in package.json? */
-export function nodeDependencyDeclared(root: string, pkg: string): boolean {
+export function nodeDependencyDeclared(root: string, pkg: string, dir = "."): boolean {
   try {
-    const json = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as Record<string, Record<string, string>>;
+    const json = JSON.parse(fs.readFileSync(path.join(root, dir, "package.json"), "utf8")) as Record<string, Record<string, string>>;
     return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some(
       (k) => json[k] && Object.prototype.hasOwnProperty.call(json[k], pkg),
     );
@@ -310,12 +352,13 @@ export function nodeDependencyDeclared(root: string, pkg: string): boolean {
 }
 
 /** Find a requirement spec for an import name in requirements*.txt / pyproject.toml. */
-export function pythonRequirementFor(root: string, module: string): string | null {
+export function pythonRequirementFor(root: string, module: string, dir = "."): string | null {
   const norm = (s: string) => s.toLowerCase().replace(/[-_.]+/g, "-");
   const want = norm(module);
-  const files = fs.existsSync(root) ? fs.readdirSync(root).filter((f) => /^requirements.*\.txt$/.test(f) || f === "pyproject.toml") : [];
+  const base = path.join(root, dir);
+  const files = fs.existsSync(base) ? fs.readdirSync(base).filter((f) => /^requirements.*\.txt$/.test(f) || f === "pyproject.toml") : [];
   for (const f of files) {
-    const text = fs.readFileSync(path.join(root, f), "utf8");
+    const text = fs.readFileSync(path.join(base, f), "utf8");
     for (const raw of text.split("\n")) {
       const line = raw.replace(/#.*/, "").trim().replace(/^["']|["'],?$/g, "");
       const m = /^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*([<>=!~;].*)?$/.exec(line);

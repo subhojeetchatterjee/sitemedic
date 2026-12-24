@@ -4,7 +4,7 @@ Two small projects with real bugs, for trying SiteMedic end to end. Build the CL
 
 ```bash
 cd cli && npm install && npm run build
-export GEMINI_API_KEY=...   # or: ant auth login + --provider claude (or ANTHROPIC_API_KEY)
+export GEMINI_API_KEY=...   # or: ant auth login (or ANTHROPIC_API_KEY)
                             # without a model you still get warnings, but no fixes
 ```
 

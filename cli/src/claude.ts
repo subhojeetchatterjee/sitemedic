@@ -15,6 +15,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Effort } from "./config.js";
 import type { ChatModel, ChatSession, SendOptions, ToolResult, ToolSpec, Turn } from "./llm.js";
+import { addUsage, emptyUsage, type Usage } from "./pricing.js";
 
 type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
 type BetaMessage = Anthropic.Beta.BetaMessage;
@@ -110,6 +111,7 @@ class ClaudeSession implements ChatSession {
   private async generate(): Promise<Turn> {
     let reissues = 0;
     let pauses = 0;
+    let usage = emptyUsage();
     for (;;) {
       let msg: BetaMessage;
       try {
@@ -122,6 +124,7 @@ class ClaudeSession implements ChatSession {
         continue;
       }
 
+      usage = addUsage(usage, usageOf(msg));
       const toolUses = msg.content.filter((b): b is BetaToolUseBlock => b.type === "tool_use");
       const stop = msg.stop_reason as string | null;
 
@@ -164,6 +167,7 @@ class ClaudeSession implements ChatSession {
       if (stop === "tool_use") {
         return {
           text,
+          usage,
           calls: toolUses.map((b) => ({
             id: b.id,
             name: b.name,
@@ -179,9 +183,20 @@ class ClaudeSession implements ChatSession {
         is_error: true,
         content: "This call was not run.",
       }));
-      return { calls: [], text };
+      return { calls: [], text, usage };
     }
   }
+}
+
+function usageOf(msg: BetaMessage): Usage {
+  const u = msg.usage;
+  if (!u) return emptyUsage();
+  return {
+    inputTokens: u.input_tokens ?? 0,
+    outputTokens: u.output_tokens ?? 0,
+    cacheReadTokens: u.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+  };
 }
 
 function toResultBlock(r: ToolResult): BetaToolResultBlockParam {

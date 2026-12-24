@@ -2,6 +2,7 @@
  * Fix plans: what the model may propose, how it is validated against the
  * real files before the user ever sees it, and how it is rendered.
  */
+import fs from "node:fs";
 import { c } from "./ui.js";
 import { AccessError, type Workspace } from "./workspace.js";
 
@@ -13,7 +14,7 @@ export interface Edit {
 export type Action =
   | { type: "edit_file"; file: string; edits: Edit[]; reason: string }
   | { type: "create_file"; file: string; content: string; reason: string }
-  | { type: "install_dependency"; ecosystem: "node" | "python"; packages: string[]; dev?: boolean; reason: string }
+  | { type: "install_dependency"; ecosystem: "node" | "python"; packages: string[]; dev?: boolean; dir?: string; reason: string }
   | { type: "free_port"; port: number; reason: string }
   | { type: "restart"; reason: string };
 
@@ -23,8 +24,8 @@ export interface FixPlan {
   confidence: number;
   explanation?: string;
   actions: Action[];
-  /** "gemini" or "builtin" (deterministic quick fix). */
-  source: "gemini" | "builtin";
+  /** "model" (proposed by the LLM) or "builtin" (deterministic quick fix). */
+  source: "model" | "builtin";
 }
 
 /** A validated plan plus the concrete file contents it will produce. */
@@ -59,6 +60,7 @@ export function planFromArgs(args: Record<string, unknown>): FixPlan {
           ecosystem: a.ecosystem === "python" ? "python" : "node",
           packages: (Array.isArray(a.packages) ? a.packages : []).map(String),
           dev: Boolean(a.dev),
+          ...(typeof a.dir === "string" && a.dir.trim() && a.dir.trim() !== "." ? { dir: a.dir.trim().replace(/\\/g, "/").replace(/\/+$/, "") } : {}),
           reason,
         };
       case "free_port":
@@ -76,7 +78,7 @@ export function planFromArgs(args: Record<string, unknown>): FixPlan {
     confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf > 1 ? conf / 100 : conf)) : 0.5,
     explanation: args.explanation ? String(args.explanation) : undefined,
     actions,
-    source: "gemini",
+    source: "model",
   };
 }
 
@@ -134,6 +136,10 @@ export function preparePlan(plan: FixPlan, ws: Workspace): PreparedPlan {
         if (action.packages.length > 10) throw new PlanError("install_dependency: at most 10 packages");
         for (const p of action.packages) {
           if (!PKG_RE.test(p)) throw new PlanError(`install_dependency: ${JSON.stringify(p)} is not a valid package name`);
+        }
+        if (action.dir) {
+          const abs = ws.resolve(action.dir, "read");
+          if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) throw new PlanError(`install_dependency: ${action.dir} is not a directory`);
         }
       } else if (action.type === "free_port") {
         if (!Number.isInteger(action.port) || action.port < 1 || action.port > 65535) {
@@ -217,7 +223,7 @@ export function describeAction(action: Action): string {
       return `create ${action.file}`;
     case "install_dependency": {
       const what = action.packages.length ? action.packages.join(" ") : "declared dependencies";
-      return `install ${what}${action.dev ? " (dev)" : ""}`;
+      return `install ${what}${action.dev ? " (dev)" : ""}${action.dir ? ` in ${action.dir}` : ""}`;
     }
     case "free_port":
       return `stop the process listening on port ${action.port}`;

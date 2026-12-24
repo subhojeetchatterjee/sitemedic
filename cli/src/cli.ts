@@ -8,7 +8,8 @@ import { describeClaudeError } from "./claude.js";
 import { CONFIG_FILE, DEFAULT_CONFIG, DEFAULT_MODELS, STATE_DIR, loadConfig, type ConfigOverrides, type DiagnoseMode, type ProviderSetting } from "./config.js";
 import { History } from "./history.js";
 import { geminiCredentialsFromEnv } from "./llm.js";
-import { claudeCredentialsInEnv, createModel, resolveModelName, resolveProvider } from "./providers.js";
+import { formatCost, formatTokens } from "./pricing.js";
+import { createModel, resolveModelName, resolveProvider } from "./providers.js";
 import { restoreFromManifest } from "./remediate.js";
 import { TerminalPrompter } from "./runner.js";
 import { runSession, watchSession } from "./session.js";
@@ -43,7 +44,7 @@ ${c.bold("Examples")}
 Diagnosis uses Gemini or Claude:
   Gemini  GEMINI_API_KEY (https://aistudio.google.com/apikey), or
           GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT for Vertex AI
-  Claude  ant auth login + "provider": "claude", or ANTHROPIC_API_KEY
+  Claude  ant auth login, or ANTHROPIC_API_KEY
 With provider auto, Gemini is used when both are configured.
 SiteMedic never changes anything without asking. Fixes are backed up in ${STATE_DIR}/.`;
 
@@ -162,7 +163,14 @@ async function main(argv: string[]): Promise<number> {
       for (const r of records) {
         const color = r.status === "verified" ? c.green : ["still_failing", "apply_failed", "diagnosis_failed"].includes(r.status) ? c.red : c.yellow;
         process.stdout.write(`${c.gray(r.id)}  ${color(r.status.padEnd(16))} ${r.kind.padEnd(15)} ${r.title}\n`);
-        if (r.summary) process.stdout.write(`${" ".repeat(r.id.length + 2)}${c.gray(r.summary)}\n`);
+        const pad = " ".repeat(r.id.length + 2);
+        if (r.summary) process.stdout.write(`${pad}${c.gray(r.summary)}\n`);
+        if (r.model) process.stdout.write(`${pad}${c.gray(`${r.model} · ${formatTokens(r.tokens ?? 0)} tokens · ${formatCost(r.cost ?? null)}`)}\n`);
+      }
+      const priced = records.filter((r) => typeof r.cost === "number");
+      if (priced.length) {
+        const total = priced.reduce((sum, r) => sum + (r.cost as number), 0);
+        process.stdout.write(c.gray(`\nestimated model spend for these ${priced.length} diagnoses: ${formatCost(total)}\n`));
       }
       process.stdout.write(c.gray(`\nreports: ${path.join(STATE_DIR, "incidents")}/<id>.md\n`));
       return 0;
@@ -203,8 +211,8 @@ function init(root: string, reporter: Reporter): number {
   if (fs.existsSync(path.join(root, "package.json"))) {
     reporter.note(`tip: add scripts like  "dev:medic": "sitemedic watch -- npm run dev",  "test:medic": "sitemedic run -- npm test"`);
   }
-  if (!geminiCredentialsFromEnv() && !claudeCredentialsInEnv()) {
-    reporter.note("to enable diagnosis: set GEMINI_API_KEY, or run `ant auth login` and set \"provider\": \"claude\" (or set ANTHROPIC_API_KEY)");
+  if (!resolveProvider({ provider: "auto" })) {
+    reporter.note("to enable diagnosis: set GEMINI_API_KEY, or run `ant auth login` (or set ANTHROPIC_API_KEY)");
   }
   return 0;
 }
@@ -235,7 +243,7 @@ async function doctor(root: string, reporter: Reporter, overrides: ConfigOverrid
   }
   const provider = resolveProvider(config);
   if (!provider) {
-    check(false, "", "no model credentials: set GEMINI_API_KEY, or run `ant auth login` and set \"provider\": \"claude\" (or set ANTHROPIC_API_KEY). Warnings and built-in fixes still work.", false);
+    check(false, "", "no model credentials: set GEMINI_API_KEY, or run `ant auth login` (or set ANTHROPIC_API_KEY). Warnings and built-in fixes still work.", false);
     return problems ? 1 : 0;
   }
   const { name, warning } = resolveModelName(provider, config.model);

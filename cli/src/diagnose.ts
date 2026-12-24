@@ -6,6 +6,7 @@
 import type { Signal } from "./detect.js";
 import { kindLabel } from "./detect.js";
 import type { ChatModel, ToolCall, ToolResult, ToolSpec, Turn } from "./llm.js";
+import { addUsage, emptyUsage, estimateCost, type Price, type Usage } from "./pricing.js";
 import { PlanError, planFromArgs, preparePlan, type PreparedPlan } from "./plan.js";
 import type { Workspace } from "./workspace.js";
 
@@ -17,6 +18,10 @@ export interface Incident {
   outputTail: string[];
   /** Earlier fixes in this session that did not resolve the issue. */
   previousAttempts?: string[];
+  /** Earlier incidents with the same fingerprint (from .sitemedic/history.json), oldest first. */
+  pastIncidents?: string[];
+  /** The project's SITEMEDIC.md, if any: notes the developer wrote for SiteMedic. */
+  projectNotes?: string;
 }
 
 export interface TraceStep {
@@ -26,10 +31,19 @@ export interface TraceStep {
   error?: boolean;
 }
 
-export type Diagnosis =
+export interface Spend {
+  usage: Usage;
+  /** Estimated USD, null when the model's price is unknown. */
+  cost: number | null;
+}
+
+type DiagnosisBody =
   | { kind: "fix"; prepared: PreparedPlan; trace: TraceStep[] }
   | { kind: "no_fix"; summary: string; rootCause: string; suggestions: string[]; trace: TraceStep[] }
   | { kind: "error"; message: string; trace: TraceStep[] };
+
+/** spend is set for model diagnoses (absent for built-in fixes). */
+export type Diagnosis = DiagnosisBody & { spend?: Spend };
 
 export const SYSTEM_PROMPT = `You are SiteMedic, a debugging agent that runs inside a developer's local dev loop.
 A command the developer is running (a dev server, a build, or a test suite) just broke. Your job:
@@ -54,6 +68,9 @@ What a good fix looks like:
 - install_dependency only when a third-party package is genuinely not installed. If the import is
   misspelled or the package is already declared, fix the code or install declared dependencies
   (empty packages list) instead. Use the distribution name (e.g. "PyYAML" for "import yaml").
+  In a monorepo, set dir to the package that needs the dependency (where its package.json or
+  pyproject.toml is).
+- If project notes from the developer are included, follow them.
 - free_port only for "address already in use" errors.
 - Add a restart action when the running process must be restarted to pick up the fix (a crashed or
   non-reloading server). Test watchers and hot-reloading dev servers usually do not need it.
@@ -141,6 +158,7 @@ export const TOOLS: ToolSpec[] = [
               ecosystem: { type: "string", enum: ["node", "python"], description: "install_dependency only." },
               packages: { type: "array", items: { type: "string" }, description: "install_dependency: package names; empty = install declared dependencies." },
               dev: { type: "boolean", description: "install_dependency: development dependency." },
+              dir: str("install_dependency: the package directory to install in (monorepos), relative to the project root. Default '.'."),
               port: { type: "integer", description: "free_port: the port to free." },
             },
             required: ["type", "reason"],
@@ -198,6 +216,12 @@ export function buildIncidentMessage(incident: Incident, ws: Workspace): string 
   }
   const changed = ws.changedFiles();
   if (changed.length) parts.push(`Uncommitted files: ${changed.join(", ")}`);
+  if (incident.projectNotes) {
+    parts.push(`Project notes from the developer (SITEMEDIC.md):\n${clip(r(incident.projectNotes), 4000)}`);
+  }
+  if (incident.pastIncidents?.length) {
+    parts.push(`This same error happened before in this project:\n${incident.pastIncidents.map((a) => `- ${a}`).join("\n")}\nIf an earlier fix was verified, the error has come back: look for what reintroduced it.`);
+  }
   if (incident.previousAttempts?.length) {
     parts.push(`Previous fix attempts that did NOT resolve the error:\n${incident.previousAttempts.map((a) => `- ${a}`).join("\n")}`);
   }
@@ -207,6 +231,9 @@ export function buildIncidentMessage(incident: Incident, ws: Workspace): string 
 
 export interface DiagnoseOptions {
   maxSteps: number;
+  /** USD; once reached the model is asked to conclude. 0 or undefined = no cap. */
+  maxCost?: number;
+  prices?: Record<string, Price>;
   onStep?: (step: TraceStep) => void;
 }
 
@@ -304,6 +331,23 @@ export async function diagnose(
   model: ChatModel,
   opts: DiagnoseOptions,
 ): Promise<Diagnosis> {
+  let usage = emptyUsage();
+  const spend = (): Spend => ({ usage, cost: estimateCost(model.name, usage, opts.prices) });
+  const result = await investigate(incident, ws, model, opts, (u) => {
+    usage = addUsage(usage, u);
+    return spend().cost;
+  });
+  return { ...result, spend: spend() };
+}
+
+async function investigate(
+  incident: Incident,
+  ws: Workspace,
+  model: ChatModel,
+  opts: DiagnoseOptions,
+  /** Adds a turn's usage; returns the running cost. */
+  track: (u: Usage | undefined) => number | null,
+): Promise<DiagnosisBody> {
   const trace: TraceStep[] = [];
   const record = (step: TraceStep) => {
     trace.push(step);
@@ -313,13 +357,25 @@ export async function diagnose(
   let budget = opts.maxSteps; // investigation tool calls left
   let invalidPlans = 0;
   const maxRounds = opts.maxSteps + 6; // hard stop even if the model misbehaves
+  let overBudget = false;
+  let concludeAsks = 0;
+  const send = async (p: Promise<Turn>): Promise<Turn> => {
+    const t = await p;
+    const cost = track(t.usage);
+    if (opts.maxCost && cost !== null && cost >= opts.maxCost && !overBudget) {
+      overBudget = true;
+      budget = 0;
+      record({ tool: "budget", args: {}, summary: `cost cap of $${opts.maxCost.toFixed(2)} reached; asking for a conclusion` });
+    }
+    return t;
+  };
 
   try {
-    let turn: Turn = await session.start(buildIncidentMessage(incident, ws));
+    let turn: Turn = await send(session.start(buildIncidentMessage(incident, ws)));
     for (let round = 0; round < maxRounds; round++) {
       if (!turn.calls.length) {
         // Should not happen with forced function calling; demand a conclusion.
-        turn = await session.reply([], { onlyTools: FINAL_TOOLS });
+        turn = await send(session.reply([], { onlyTools: FINAL_TOOLS }));
         if (!turn.calls.length) return { kind: "error", message: turn.text || "the model stopped without a conclusion", trace };
       }
 
@@ -383,7 +439,14 @@ export async function diagnose(
           results.push({ id: call.id, name: call.name, response: { error: message } });
         }
       }
-      turn = await session.reply(results, budget <= 0 ? { onlyTools: FINAL_TOOLS } : undefined);
+      if (overBudget && opts.maxCost) {
+        // Over the cap: ask for a conclusion twice at most, then stop spending.
+        if (concludeAsks >= 2) {
+          return { kind: "error", message: `stopped at the cost cap ($${opts.maxCost.toFixed(2)}) without a conclusion`, trace };
+        }
+        concludeAsks++;
+      }
+      turn = await send(session.reply(results, budget <= 0 ? { onlyTools: FINAL_TOOLS } : undefined));
     }
     return { kind: "error", message: "investigation did not reach a conclusion", trace };
   } catch (err) {

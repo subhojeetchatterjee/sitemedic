@@ -1,20 +1,26 @@
 /**
  * One incident, end to end:
- *   warn → diagnose (built-in quick fix or Gemini) → show plan → ask
+ *   warn → diagnose (built-in quick fix or the model) → show plan → ask
  *   → apply (with backup) → verify → offer undo → write report.
  */
+import fs from "node:fs";
+import path from "node:path";
 import type { Config } from "./config.js";
 import { kindLabel } from "./detect.js";
 import { diagnose, type Diagnosis, type Incident, type TraceStep } from "./diagnose.js";
 import { History, type IncidentRecord, type IncidentStatus } from "./history.js";
 import type { ChatModel } from "./llm.js";
 import { describeAction, preparePlan, renderDiff, type PreparedPlan } from "./plan.js";
+import { formatCost, formatTokens, totalTokens } from "./pricing.js";
 import { NO_MODEL_HINT } from "./providers.js";
 import { quickFix } from "./quickfix.js";
 import { applyPlan, restoreFromManifest, type ApplyResult } from "./remediate.js";
 import type { Prompter } from "./runner.js";
 import { c, truncate, type Reporter } from "./ui.js";
 import type { Workspace } from "./workspace.js";
+
+/** Notes the developer writes for SiteMedic (conventions, how to run things); sent with every diagnosis. */
+export const NOTES_FILE = "SITEMEDIC.md";
 
 export type VerifyResult = { status: "verified" | "unverified" | "still_failing"; detail: string };
 
@@ -38,7 +44,7 @@ export interface EngineDeps {
   reporter: Reporter;
   prompter: Prompter;
   history: History;
-  /** null when no Gemini credentials are configured. */
+  /** null when no model is configured. */
   model: ChatModel | null;
 }
 
@@ -55,8 +61,27 @@ export class Engine {
     this.d.reporter.panel(`${kindLabel(signal.kind)} — ${signal.title}`, body);
   }
 
+  /** What SiteMedic remembers about this kind of failure, and the developer's project notes. */
+  private recall(incident: Incident): Incident {
+    const { history, ws } = this.d;
+    const past = history
+      .all()
+      .filter((r) => r.fingerprint === incident.signal.fingerprint && r.id !== incident.id)
+      .slice(-5)
+      .map((r) => `${r.createdAt.slice(0, 10)} (incident ${r.id}): ${r.status}${r.summary ? ` — ${r.summary}` : ""}`);
+    let projectNotes: string | undefined;
+    try {
+      const notes = path.join(ws.root, NOTES_FILE);
+      if (fs.existsSync(notes)) projectNotes = fs.readFileSync(ws.resolve(NOTES_FILE, "read"), "utf8").slice(0, 8000);
+    } catch {
+      /* unreadable or protected: ignore */
+    }
+    return { ...incident, pastIncidents: past.length ? past : undefined, projectNotes };
+  }
+
   async handle(incident: Incident, opts: HandleOptions = {}): Promise<Outcome> {
     const { reporter, prompter, history, config, ws } = this.d;
+    incident = this.recall(incident);
     const { signal } = incident;
     const now = new Date().toISOString();
     let record: IncidentRecord = {
@@ -72,6 +97,10 @@ export class Engine {
     };
     history.upsert(record);
     this.alert(incident);
+    if (incident.pastIncidents?.length) {
+      const n = incident.pastIncidents.length;
+      reporter.note(`seen ${n} time${n === 1 ? "" : "s"} before; last: ${incident.pastIncidents[n - 1]}`);
+    }
 
     const finish = (status: IncidentStatus, extra: Partial<IncidentRecord> = {}, diag?: Diagnosis, applied?: ApplyResult, verify?: VerifyResult): Outcome => {
       record = { ...record, ...extra, status };
@@ -105,8 +134,16 @@ export class Engine {
       reporter.info(`investigating with ${c.bold(this.d.model.name)}…`);
       diag = await diagnose(incident, ws, this.d.model, {
         maxSteps: config.maxSteps,
+        maxCost: config.maxCostPerIncident,
+        prices: config.prices,
         onStep: (s: TraceStep) => (s.tool === "propose_fix" && !s.error ? undefined : reporter.step(s.summary)),
       });
+      if (diag.spend) {
+        const steps = diag.trace.filter((t) => !["propose_fix", "cannot_fix", "budget"].includes(t.tool)).length;
+        const tokens = totalTokens(diag.spend.usage);
+        reporter.note(`${steps} step${steps === 1 ? "" : "s"} · ${formatTokens(tokens)} tokens · ${formatCost(diag.spend.cost)}`);
+        record = { ...record, model: this.d.model.name, tokens, cost: diag.spend.cost };
+      }
     }
 
     if (diag.kind === "error") {
@@ -177,7 +214,7 @@ export class Engine {
     const pct = Math.round(plan.confidence * 100);
     const confColor = pct >= 75 ? c.green : pct >= 50 ? c.yellow : c.red;
     reporter.line();
-    reporter.line(`  ${c.bold("Diagnosis")} ${c.gray(plan.source === "builtin" ? "(built-in)" : "(gemini)")}  ${confColor(`confidence ${pct}%`)}`);
+    reporter.line(`  ${c.bold("Diagnosis")} ${c.gray(`(${plan.source === "builtin" ? "built-in" : (this.d.model?.name ?? plan.source)})`)}  ${confColor(`confidence ${pct}%`)}`);
     reporter.line(`  ${c.bold("Cause:")} ${plan.rootCause}`);
     reporter.line(`  ${c.bold("Fix:")}   ${plan.summary}`);
     if (plan.explanation) reporter.line(`  ${c.gray(plan.explanation)}`);
@@ -214,6 +251,7 @@ function renderReport(
   lines.push(`- **Incident:** ${record.id}`);
   lines.push(`- **When:** ${record.createdAt}`);
   lines.push(`- **Command:** \`${incident.command}\``);
+  if (record.model) lines.push(`- **Model:** ${record.model} (${formatTokens(record.tokens ?? 0)} tokens, ${formatCost(record.cost ?? null)})`);
   lines.push(`- **Status:** ${record.status}`, "");
   lines.push("## What broke", "", "```", ...signal.excerpt.slice(0, 120), "```", "");
   if (diag?.kind === "fix") {

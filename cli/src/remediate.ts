@@ -95,9 +95,10 @@ export async function applyPlan(
   // 2. Operations, in plan order.
   for (const action of prepared.plan.actions) {
     if (action.type === "install_dependency") {
-      const argv = installCommand(ws.root, action.ecosystem, action.packages, action.dev);
-      step(`running ${argv.join(" ")}`);
-      const code = await runCommand(argv, ws.root, hooks.onOutput);
+      const dir = action.dir ?? ".";
+      const argv = installCommand(ws.root, action.ecosystem, action.packages, action.dev, dir);
+      step(`running ${argv.join(" ")}${dir !== "." ? ` in ${dir}` : ""}`);
+      const code = await runCommand(argv, dir === "." ? ws.root : ws.resolve(dir, "read"), hooks.onOutput);
       if (code !== 0) return { ...result, ok: false, error: `${argv.join(" ")} exited with code ${code}` };
     } else if (action.type === "free_port") {
       const pids = pidsOnPort(action.port);

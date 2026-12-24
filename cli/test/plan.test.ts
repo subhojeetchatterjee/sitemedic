@@ -10,7 +10,7 @@ import { tempProject } from "./helpers.js";
 
 setColor(false);
 
-const plan = (actions: FixPlan["actions"]): FixPlan => ({ summary: "s", rootCause: "r", confidence: 0.9, actions, source: "gemini" });
+const plan = (actions: FixPlan["actions"]): FixPlan => ({ summary: "s", rootCause: "r", confidence: 0.9, actions, source: "model" });
 
 describe("preparePlan", () => {
   const root = tempProject({ "src/a.js": "const a = 1;\nconst b = a + 1;\nconst c = a + 1;\n", "package-lock.json": "{}" });

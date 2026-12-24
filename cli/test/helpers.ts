@@ -3,14 +3,21 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import type { ChatModel, ChatSession, SendOptions, ToolCall, ToolResult, Turn } from "../src/llm.js";
+import type { Usage } from "../src/pricing.js";
+
+type Script = Array<ToolCall[] | ((results: ToolResult[]) => ToolCall[])>;
 
 /** A scripted model: each entry is the tool calls for one turn. */
 export class FakeModel implements ChatModel {
-  readonly name = "fake-model";
   readonly sessions: FakeSession[] = [];
-  constructor(private turns: Array<ToolCall[] | ((results: ToolResult[]) => ToolCall[])>) {}
+  constructor(
+    private turns: Script,
+    readonly name = "fake-model",
+    /** Usage reported with every turn. */
+    private usage?: Usage,
+  ) {}
   session(systemPrompt: string): ChatSession {
-    const s = new FakeSession(this.turns, systemPrompt);
+    const s = new FakeSession(this.turns, systemPrompt, this.usage);
     this.sessions.push(s);
     return s;
   }
@@ -20,8 +27,9 @@ export class FakeSession implements ChatSession {
   readonly received: Array<{ message?: string; results?: ToolResult[]; opts?: SendOptions }> = [];
   private i = 0;
   constructor(
-    private turns: Array<ToolCall[] | ((results: ToolResult[]) => ToolCall[])>,
+    private turns: Script,
     readonly systemPrompt: string,
+    private usage?: Usage,
   ) {}
   async start(message: string, opts?: SendOptions): Promise<Turn> {
     this.received.push({ message, opts });
@@ -34,7 +42,7 @@ export class FakeSession implements ChatSession {
   private next(results: ToolResult[]): Turn {
     const t = this.turns[this.i++];
     if (!t) throw new Error("FakeModel script exhausted");
-    return { calls: typeof t === "function" ? t(results) : t, text: "" };
+    return { calls: typeof t === "function" ? t(results) : t, text: "", usage: this.usage };
   }
 }
 

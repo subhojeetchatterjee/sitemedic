@@ -10,6 +10,7 @@ import {
   type FunctionDeclaration,
   type GenerateContentConfig,
 } from "@google/genai";
+import type { Usage } from "./pricing.js";
 
 export interface ToolSpec {
   name: string;
@@ -33,6 +34,8 @@ export interface ToolResult {
 export interface Turn {
   calls: ToolCall[];
   text: string;
+  /** Tokens spent producing this turn (all requests it took). */
+  usage?: Usage;
 }
 
 export interface SendOptions {
@@ -145,6 +148,15 @@ class GeminiSession implements ChatSession {
           .map((p) => p.text)
           .join("")
           .trim();
+        const meta = res.usageMetadata;
+        const cached = meta?.cachedContentTokenCount ?? 0;
+        const usage: Usage = {
+          inputTokens: Math.max(0, (meta?.promptTokenCount ?? 0) + (meta?.toolUsePromptTokenCount ?? 0) - cached),
+          // Thinking tokens are billed as output.
+          outputTokens: (meta?.candidatesTokenCount ?? 0) + (meta?.thoughtsTokenCount ?? 0),
+          cacheReadTokens: cached,
+          cacheWriteTokens: 0,
+        };
         const calls: ToolCall[] = parts
           .filter((p) => p.functionCall?.name)
           .map((p) => ({
@@ -156,7 +168,7 @@ class GeminiSession implements ChatSession {
           const reason = res.candidates?.[0]?.finishReason ?? res.promptFeedback?.blockReason ?? "empty response";
           throw new Error(`Gemini returned no tool call (${reason})`);
         }
-        return { calls, text };
+        return { calls, text, usage };
       } catch (err) {
         lastErr = err;
         const status = (err as { status?: number }).status;

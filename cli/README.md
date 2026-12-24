@@ -62,7 +62,7 @@ To use Vertex AI instead of an API key, set `GOOGLE_GENAI_USE_VERTEXAI=true` and
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
-Then set `"provider": "claude"` in `sitemedic.config.json`, or pass `--provider claude`. With an `ANTHROPIC_API_KEY` and no Gemini key, the default `"provider": "auto"` picks Claude on its own. The default model is `claude-opus-5-6`, which requires 30-day data retention. Under zero data retention, set `"model": "claude-opus-5-5"`.
+With no Gemini credentials, the default `"provider": "auto"` picks Claude on its own once you're signed in or `ANTHROPIC_API_KEY` is set. To use Claude even when Gemini is also configured, set `"provider": "claude"` in `sitemedic.config.json` or pass `--provider claude`. The default model is `claude-opus-5-6`, which requires 30-day data retention. Under zero data retention, set `"model": "claude-opus-5-5"`.
 
 With `"provider": "auto"`, SiteMedic uses whichever provider has credentials, and Gemini when both do.
 

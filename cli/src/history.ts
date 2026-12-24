@@ -35,6 +35,10 @@ export interface IncidentRecord {
   rootCause?: string;
   /** Files written by the applied fix (project-relative). */
   files?: string[];
+  /** Model that diagnosed it, tokens used and estimated USD (null = unknown price). */
+  model?: string;
+  tokens?: number;
+  cost?: number | null;
   report?: string;
 }
 
