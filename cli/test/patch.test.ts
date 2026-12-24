@@ -9,7 +9,7 @@ import { tempProject } from "./helpers.js";
 function gitApply(files: Record<string, string>, patch: string): { ok: boolean; err: string; read: (f: string) => string } {
   const root = tempProject(files, { git: true });
   fs.writeFileSync(path.join(root, "fix.patch"), patch);
-  const r = spawnSync("git", ["apply", "--whitespace=nowarn", "fix.patch"], { cwd: root, encoding: "utf8" });
+  const r = spawnSync("git", ["-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "fix.patch"], { cwd: root, encoding: "utf8" });
   return { ok: r.status === 0, err: r.stderr, read: (f) => fs.readFileSync(path.join(root, f), "utf8") };
 }
 

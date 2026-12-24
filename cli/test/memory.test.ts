@@ -99,7 +99,9 @@ describe("run_check (opt-in)", () => {
   it("re-runs the developer's command for the model, redacted and capped at 3 runs", async () => {
     const root = tempProject({ "a.js": "x\n" });
     const ws = new Workspace(root, { redactor: new (await import("../src/redact.js")).Redactor({ API_TOKEN: "tok_abcdefghijkl" }) });
-    const check = { argv: [process.execPath, "-e", "console.log('expected 3 got 2 tok_abcdefghijkl'); process.exit(3)"], shell: false };
+    // A script file, not `node -e`: inline code needs different quoting on Windows.
+    fs.writeFileSync(path.join(root, "check.js"), "console.log('expected 3 got 2 tok_abcdefghijkl'); process.exit(3);\n");
+    const check = { argv: [process.execPath, path.join(root, "check.js")], shell: false };
     const run = { name: "run_check", args: {} };
     const model = new FakeModel([[run], [run], [run], [run], [cannotFix]]);
     const d = await diagnose(incidentIn(root), ws, model, { maxSteps: 10, check });
