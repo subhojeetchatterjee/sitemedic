@@ -6,12 +6,13 @@ export const CONFIG_FILE = "sitemedic.config.json";
 export const STATE_DIR = ".sitemedic";
 
 export type DiagnoseMode = "auto" | "ask" | "off";
-export type ProviderSetting = "auto" | "gemini" | "claude";
+export type ProviderSetting = "auto" | "gemini" | "claude" | "ollama";
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export const DEFAULT_MODELS = {
   gemini: "gemini-2.5-pro",
   claude: "claude-opus-5-6",
+  ollama: "qwen2.5-coder:14b",
 } as const;
 
 export interface Config {
@@ -37,6 +38,12 @@ export interface Config {
   protectedPaths: string[];
   /** Stop investigating (and ask for a conclusion) once a diagnosis has cost this much, in USD. 0 = no cap. */
   maxCostPerIncident: number;
+  /**
+   * Let the model re-run the failing command while investigating (run_check).
+   * Off by default: it runs your command (in `run` mode the wrapped command,
+   * in `watch` mode only verifyCommand), which may have side effects.
+   */
+  allowCheckRuns: boolean;
   /** Price overrides, USD per million tokens, keyed by model-id prefix. */
   prices?: Record<string, Price>;
   /** Output lines (regex) that should never trigger an incident. */
@@ -52,6 +59,7 @@ export const DEFAULT_CONFIG: Config = {
   maxSteps: 12,
   maxAttempts: 3,
   maxCostPerIncident: 1,
+  allowCheckRuns: false,
   verifyWindowMs: 8000,
   protectedPaths: [],
   ignoreOutput: [],
@@ -122,8 +130,8 @@ export function loadConfig(root: string, overrides: ConfigOverrides = {}): Confi
     if (v !== undefined) (merged as unknown as Record<string, unknown>)[k] = v;
   }
   if (!["auto", "ask", "off"].includes(merged.diagnose)) merged.diagnose = "auto";
-  if (!["auto", "gemini", "claude"].includes(merged.provider)) {
-    throw new Error(`provider must be "auto", "gemini" or "claude" (got ${JSON.stringify(merged.provider)})`);
+  if (!["auto", "gemini", "claude", "ollama"].includes(merged.provider)) {
+    throw new Error(`provider must be "auto", "gemini", "claude" or "ollama" (got ${JSON.stringify(merged.provider)})`);
   }
   if (!["low", "medium", "high", "xhigh", "max"].includes(merged.effort)) {
     throw new Error(`effort must be one of low, medium, high, xhigh, max (got ${JSON.stringify(merged.effort)})`);

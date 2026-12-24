@@ -103,7 +103,7 @@ export async function runSession(d: SessionDeps): Promise<number> {
       previousAttempts: [...previousAttempts],
     };
     if (signals.length > 1) reporter.note(`${signals.length} problems detected; starting with the most fundamental.`);
-    const outcome = await engine.handle(incident);
+    const outcome = await engine.handle(incident, { check: { argv: d.argv, shell: d.shell } });
     if (outcome.status !== "applied") return code ?? 1;
     lastFix = {
       id: incident.id,
@@ -218,7 +218,11 @@ export function watchSession(d: SessionDeps): WatchHandle {
           outputTail: monitor.tail(80),
           previousAttempts: prev?.summary && ["verified", "unverified", "applied", "still_failing", "undone"].includes(prev.status) ? [prev.summary] : [],
         };
-        const outcome = await engine.handle(incident, { verify: (applied) => verify(sig.fingerprint, applied) });
+        const outcome = await engine.handle(incident, {
+          verify: (applied) => verify(sig.fingerprint, applied),
+          // A dev server never exits, so only a separate verify command can be re-run.
+          check: config.verifyCommand ? { argv: [config.verifyCommand], shell: true } : undefined,
+        });
         seen.set(sig.fingerprint, { id: incident.id, status: outcome.status, at: Date.now(), summary: outcome.summary });
         // Anything queued before the fix came from the old code; if it still fails it will show up again.
         if (outcome.applied?.ok) queue.length = 0;

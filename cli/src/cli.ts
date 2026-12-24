@@ -5,6 +5,7 @@ import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
 import { describeClaudeError } from "./claude.js";
+import { OllamaModel, ollamaHost } from "./ollama.js";
 import { CONFIG_FILE, DEFAULT_CONFIG, DEFAULT_MODELS, STATE_DIR, loadConfig, type ConfigOverrides, type DiagnoseMode, type ProviderSetting } from "./config.js";
 import { History } from "./history.js";
 import { geminiCredentialsFromEnv } from "./llm.js";
@@ -28,7 +29,7 @@ ${c.bold("Usage")}
   sitemedic doctor                           Check setup (model access, git, tools)
 
 ${c.bold("Options")}
-  --provider <name>     auto | gemini | claude   (default auto; or SITEMEDIC_PROVIDER)
+  --provider <name>     auto | gemini | claude | ollama   (default auto; or SITEMEDIC_PROVIDER)
   --model <name>        Model override (defaults: ${DEFAULT_MODELS.gemini}, ${DEFAULT_MODELS.claude}; or SITEMEDIC_MODEL)
   --diagnose <mode>     auto | ask | off   (--no-diagnose = off: warn only)
   --verify <command>    Command that must pass for a fix to count as verified (watch mode)
@@ -45,6 +46,7 @@ Diagnosis uses Gemini or Claude:
   Gemini  GEMINI_API_KEY (https://aistudio.google.com/apikey), or
           GOOGLE_GENAI_USE_VERTEXAI=true + GOOGLE_CLOUD_PROJECT for Vertex AI
   Claude  ant auth login, or ANTHROPIC_API_KEY
+  Ollama  --provider ollama (local models, nothing leaves the machine; OLLAMA_HOST)
 With provider auto, Gemini is used when both are configured.
 SiteMedic never changes anything without asking. Fixes are backed up in ${STATE_DIR}/.`;
 
@@ -263,6 +265,9 @@ async function doctor(root: string, reporter: Reporter, overrides: ConfigOverrid
         check(false, "", `Gemini check failed for ${name}: ${(err as Error).message}`);
       }
     }
+  } else if (provider === "ollama") {
+    const problem = await new OllamaModel(name).check();
+    check(!problem, `Ollama reachable at ${ollamaHost()}, model ${name} available`, `Ollama: ${problem}`);
   } else {
     try {
       // Free call: confirms the credentials (env or `ant auth login` profile) and the model ID.

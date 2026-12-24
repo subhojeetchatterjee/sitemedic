@@ -8,6 +8,8 @@ import { kindLabel } from "./detect.js";
 import type { ChatModel, ToolCall, ToolResult, ToolSpec, Turn } from "./llm.js";
 import { addUsage, emptyUsage, estimateCost, type Price, type Usage } from "./pricing.js";
 import { PlanError, planFromArgs, preparePlan, type PreparedPlan } from "./plan.js";
+import { spawn } from "node:child_process";
+import { stripAnsi } from "./ui.js";
 import type { Workspace } from "./workspace.js";
 
 export interface Incident {
@@ -231,6 +233,8 @@ export function buildIncidentMessage(incident: Incident, ws: Workspace): string 
 
 export interface DiagnoseOptions {
   maxSteps: number;
+  /** Enables the run_check tool. */
+  check?: CheckCommand;
   /** USD; once reached the model is asked to conclude. 0 or undefined = no cap. */
   maxCost?: number;
   prices?: Record<string, Price>;
@@ -286,7 +290,67 @@ export function validateArgs(schema: Record<string, unknown>, value: unknown, at
   }
 }
 
-const SCHEMAS = new Map(TOOLS.map((t) => [t.name, t.parameters]));
+/** Opt-in (allowCheckRuns): re-run the developer's own failing command. Takes no arguments. */
+export const RUN_CHECK_TOOL: ToolSpec = {
+  name: "run_check",
+  description:
+    "Re-run the developer's failing command exactly as configured (no arguments, no other commands) and get its exit code and the end of its output. Use it to confirm a hypothesis, e.g. after reading code you suspect. Limited to 3 runs; each counts against your tool-call budget. It runs against the current files: your proposed fix is not applied yet.",
+  parameters: { type: "object", properties: {} },
+};
+
+const RUN_CHECK_PROMPT = `
+run_check is available: it re-runs the failing command on the current (unfixed) code. Use it
+sparingly, only when the captured output is not enough (for example to see a full assertion
+diff). It cannot run any other command and cannot test your fix.`;
+
+const SCHEMAS = new Map([...TOOLS, RUN_CHECK_TOOL].map((t) => [t.name, t.parameters]));
+
+/** The developer's command, for run_check. */
+export interface CheckCommand {
+  argv: string[];
+  shell: boolean;
+  timeoutMs?: number;
+}
+
+const MAX_CHECK_RUNS = 3;
+
+export function runCheck(check: CheckCommand, ws: Workspace): Promise<string> {
+  return new Promise((resolve) => {
+    const [cmd, ...args] = check.shell ? [check.argv.join(" ")] : check.argv;
+    const child = spawn(cmd!, args, {
+      cwd: ws.root,
+      shell: check.shell || process.platform === "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", CI: "1", SITEMEDIC: "1" },
+    });
+    const chunks: string[] = [];
+    let size = 0;
+    const take = (d: Buffer) => {
+      chunks.push(d.toString("utf8"));
+      size += d.length;
+      while (size > 200_000 && chunks.length > 1) size -= chunks.shift()!.length;
+    };
+    child.stdout?.on("data", take);
+    child.stderr?.on("data", take);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGKILL");
+    }, check.timeoutMs ?? 120_000);
+    const done = (code: number | null) => {
+      clearTimeout(timer);
+      const lines = stripAnsi(chunks.join("")).split(/\r?\n/);
+      const tail = lines.slice(-150).join("\n");
+      const status = timedOut ? `timed out after ${Math.round((check.timeoutMs ?? 120_000) / 1000)}s` : `exit code ${code}`;
+      resolve(`${status}\n${ws.redactor.redact(tail)}`);
+    };
+    child.on("error", (err) => {
+      chunks.push(err.message);
+      done(127);
+    });
+    child.on("close", done);
+  });
+}
 
 function runTool(call: ToolCall, ws: Workspace): string {
   const a = call.args;
@@ -332,7 +396,7 @@ export async function diagnose(
   opts: DiagnoseOptions,
 ): Promise<Diagnosis> {
   let usage = emptyUsage();
-  const spend = (): Spend => ({ usage, cost: estimateCost(model.name, usage, opts.prices) });
+  const spend = (): Spend => ({ usage, cost: model.local ? 0 : estimateCost(model.name, usage, opts.prices) });
   const result = await investigate(incident, ws, model, opts, (u) => {
     usage = addUsage(usage, u);
     return spend().cost;
@@ -353,7 +417,9 @@ async function investigate(
     trace.push(step);
     opts.onStep?.(step);
   };
-  const session = model.session(SYSTEM_PROMPT, TOOLS);
+  // The tool list is fixed for the whole session (Claude's history check depends on it).
+  const session = opts.check ? model.session(SYSTEM_PROMPT + RUN_CHECK_PROMPT, [...TOOLS, RUN_CHECK_TOOL]) : model.session(SYSTEM_PROMPT, TOOLS);
+  let checkRuns = 0;
   let budget = opts.maxSteps; // investigation tool calls left
   let invalidPlans = 0;
   const maxRounds = opts.maxSteps + 6; // hard stop even if the model misbehaves
@@ -426,6 +492,18 @@ async function investigate(
         }
         if (budget <= 0) {
           results.push({ id: call.id, name: call.name, response: { error: "Investigation budget exhausted. Call propose_fix or cannot_fix now." } });
+          continue;
+        }
+        if (call.name === "run_check") {
+          if (!opts.check || checkRuns >= MAX_CHECK_RUNS) {
+            results.push({ id: call.id, name: call.name, response: { error: opts.check ? "run_check limit reached." : "run_check is not enabled." } });
+            continue;
+          }
+          budget--;
+          checkRuns++;
+          const output = await runCheck(opts.check, ws);
+          record({ tool: call.name, args: {}, summary: `ran ${opts.check.argv.join(" ")} → ${output.split("\n")[0]}` });
+          results.push({ id: call.id, name: call.name, response: { output } });
           continue;
         }
         budget--;

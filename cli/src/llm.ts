@@ -50,6 +50,8 @@ export interface ChatSession {
 
 export interface ChatModel {
   readonly name: string;
+  /** Runs on this machine (no per-token cost). */
+  readonly local?: boolean;
   session(systemPrompt: string, tools: ToolSpec[]): ChatSession;
 }
 

@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Config } from "./config.js";
 import { kindLabel } from "./detect.js";
-import { diagnose, type Diagnosis, type Incident, type TraceStep } from "./diagnose.js";
+import { diagnose, type CheckCommand, type Diagnosis, type Incident, type TraceStep } from "./diagnose.js";
 import { History, type IncidentRecord, type IncidentStatus } from "./history.js";
 import type { ChatModel } from "./llm.js";
 import { describeAction, preparePlan, renderDiff, type PreparedPlan } from "./plan.js";
@@ -29,6 +29,8 @@ export interface HandleOptions {
   verify?: (applied: ApplyResult) => Promise<VerifyResult>;
   /** Called when the plan asks for a restart and there is no verify step. */
   restart?: () => Promise<void>;
+  /** The command run_check may re-run (used only when config.allowCheckRuns). */
+  check?: CheckCommand;
 }
 
 export interface Outcome {
@@ -135,6 +137,7 @@ export class Engine {
       diag = await diagnose(incident, ws, this.d.model, {
         maxSteps: config.maxSteps,
         maxCost: config.maxCostPerIncident,
+        check: config.allowCheckRuns ? opts.check : undefined,
         prices: config.prices,
         onStep: (s: TraceStep) => (s.tool === "propose_fix" && !s.error ? undefined : reporter.step(s.summary)),
       });

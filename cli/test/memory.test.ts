@@ -94,3 +94,32 @@ describe("monorepos", () => {
     expect(fs.existsSync(argv[0]!)).toBe(true);
   });
 });
+
+describe("run_check (opt-in)", () => {
+  it("re-runs the developer's command for the model, redacted and capped at 3 runs", async () => {
+    const root = tempProject({ "a.js": "x\n" });
+    const ws = new Workspace(root, { redactor: new (await import("../src/redact.js")).Redactor({ API_TOKEN: "tok_abcdefghijkl" }) });
+    const check = { argv: [process.execPath, "-e", "console.log('expected 3 got 2 tok_abcdefghijkl'); process.exit(3)"], shell: false };
+    const run = { name: "run_check", args: {} };
+    const model = new FakeModel([[run], [run], [run], [run], [cannotFix]]);
+    const d = await diagnose(incidentIn(root), ws, model, { maxSteps: 10, check });
+    expect(d.kind).toBe("no_fix");
+    const s = model.sessions[0]!;
+    const first = s.received[1]!.results![0]!.response as { output: string };
+    expect(first.output).toMatch(/^exit code 3/);
+    expect(first.output).toContain("expected 3 got 2");
+    expect(first.output).not.toContain("tok_abcdefghijkl");
+    expect(s.received[4]!.results![0]!.response).toEqual({ error: "run_check limit reached." });
+    expect(d.trace.filter((t) => t.tool === "run_check")).toHaveLength(3);
+  });
+
+  it("is not offered unless enabled", async () => {
+    const root = tempProject({ "a.js": "x\n" });
+    const model = new FakeModel([[{ name: "run_check", args: {} }], [cannotFix]]);
+    let tools: string[] = [];
+    const spy = { ...model, name: model.name, session: (p: string, t: { name: string }[]) => ((tools = t.map((x) => x.name)), model.session(p)) };
+    await diagnose(incidentIn(root), new Workspace(root), spy, { maxSteps: 5 });
+    expect(tools).not.toContain("run_check");
+    expect(model.sessions[0]!.received[1]!.results![0]!.response).toEqual({ error: "run_check is not enabled." });
+  });
+});
