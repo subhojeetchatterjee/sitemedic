@@ -1,0 +1,10 @@
+{
+  "name": "sitemedic-example-node-shop",
+  "private": true,
+  "scripts": {
+    "dev": "node server.js",
+    "test": "node --test",
+    "medic:dev": "node ../../dist/cli.js watch -- npm run dev",
+    "medic:test": "node ../../dist/cli.js run -- npm test"
+  }
+}

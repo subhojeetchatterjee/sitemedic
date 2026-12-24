@@ -1,0 +1,47 @@
+{
+  "name": "sitemedic",
+  "version": "0.1.0",
+  "description": "Local SRE agent for your dev loop: watches your dev server and tests, diagnoses breakages with Gemini, and fixes them with your permission.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/subhojeetchatterjee/sitemedic.git",
+    "directory": "cli"
+  },
+  "type": "module",
+  "bin": {
+    "sitemedic": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "sre",
+    "debugging",
+    "gemini",
+    "dev-tools",
+    "cli",
+    "auto-fix"
+  ],
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@google/genai": "^3.12.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

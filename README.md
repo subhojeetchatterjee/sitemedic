@@ -8,6 +8,24 @@ Built for the Google Cloud + Gemini hackathon.
 
 ---
 
+## Use SiteMedic in your own project (local CLI)
+
+SiteMedic also ships as an npm package that runs in **your** codebase while you develop. It wraps your dev server or test command. When something breaks, it warns you right away, diagnoses the cause with Gemini or Claude by reading your code, and fixes it only after you approve. Nothing is deployed and no GCP project is needed, just Gemini or Claude credentials.
+
+```bash
+npm install --save-dev sitemedic
+export GEMINI_API_KEY=...                 # https://aistudio.google.com/apikey
+# or Claude: ant auth login (or set ANTHROPIC_API_KEY), then use --provider claude
+npx sitemedic watch -- npm run dev        # live: crashes, runtime errors, port conflicts, missing deps
+npx sitemedic run -- npm test             # one-shot: fix, then re-run until green (works with pytest too)
+```
+
+Every fix is shown as a diff first, is backed up, and can be undone with `sitemedic undo`. See [`cli/README.md`](cli/README.md) for the full guide and safety model.
+
+The rest of this README covers the **cloud agent**: production incident response with Dynatrace and Cloud Run.
+
+---
+
 ## Architecture Overview
 
 ```
@@ -28,6 +46,7 @@ Dynatrace MCP  ──►  Gemini 2.5 Pro (ReAct loop)  ──►  Human Approval
 | `config/` | YAML | Per-environment configuration (dev / staging / prod) |
 | `infra/` | Shell + Terraform | GCP infrastructure and Cloud Run deploy scripts |
 | `scripts/` | Python | Chaos testing, load testing, analytics seeding |
+| `cli/` | TypeScript (npm `sitemedic`) | Local dev-loop agent: wrap a dev server/test command, diagnose with Gemini or Claude, fix with approval |
 
 ### Agent flow
 

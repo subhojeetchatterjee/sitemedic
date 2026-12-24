@@ -43,6 +43,31 @@ jobs:
           pip install mypy
           mypy agent/ --ignore-missing-imports || true
 
+  test-cli:
+    name: Test CLI package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: cli/package-lock.json
+
+      - name: Install dependencies
+        run: cd cli && npm ci
+
+      - name: Type check
+        run: cd cli && npm run typecheck
+
+      - name: Test
+        run: cd cli && npm test
+
+      - name: Build and pack
+        run: cd cli && npm run build && npm pack --dry-run
+
   test-frontend:
     name: Test Frontend
     runs-on: ubuntu-latest
