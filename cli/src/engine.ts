@@ -9,6 +9,7 @@ import type { Config } from "./config.js";
 import { kindLabel } from "./detect.js";
 import { diagnose, type CheckCommand, type Diagnosis, type Incident, type TraceStep } from "./diagnose.js";
 import { History, type IncidentRecord, type IncidentStatus } from "./history.js";
+import { incidentEvent, planEvent, type Emit } from "./ide.js";
 import type { ChatModel } from "./llm.js";
 import { describeAction, preparePlan, renderDiff, type PreparedPlan } from "./plan.js";
 import { formatCost, formatTokens, totalTokens } from "./pricing.js";
@@ -48,6 +49,8 @@ export interface EngineDeps {
   history: History;
   /** null when no model is configured. */
   model: ChatModel | null;
+  /** Editor integration events (`--ide`). */
+  emit?: Emit;
 }
 
 export class Engine {
@@ -99,6 +102,12 @@ export class Engine {
     };
     history.upsert(record);
     this.alert(incident);
+    const emit = this.d.emit;
+    emit?.(incidentEvent(incident.id, signal, ws.root));
+    const step = (text: string) => {
+      reporter.step(text);
+      emit?.({ type: "step", id: incident.id, text });
+    };
     if (incident.pastIncidents?.length) {
       const n = incident.pastIncidents.length;
       reporter.note(`seen ${n} time${n === 1 ? "" : "s"} before; last: ${incident.pastIncidents[n - 1]}`);
@@ -108,6 +117,7 @@ export class Engine {
       record = { ...record, ...extra, status };
       record.report = history.writeReport(incident.id, renderReport(incident, record, diag, applied, verify));
       history.upsert(record);
+      emit?.({ type: "status", id: incident.id, status, ...(record.summary ? { summary: record.summary } : {}) });
       return { status, record, applied, summary: extra.summary };
     };
 
@@ -139,7 +149,7 @@ export class Engine {
         maxCost: config.maxCostPerIncident,
         check: config.allowCheckRuns ? opts.check : undefined,
         prices: config.prices,
-        onStep: (s: TraceStep) => (s.tool === "propose_fix" && !s.error ? undefined : reporter.step(s.summary)),
+        onStep: (s: TraceStep) => (s.tool === "propose_fix" && !s.error ? undefined : step(s.summary)),
       });
       if (diag.spend) {
         const steps = diag.trace.filter((t) => !["propose_fix", "cannot_fix", "budget"].includes(t.tool)).length;
@@ -163,6 +173,7 @@ export class Engine {
     // 2. Show the plan and ask.
     const { prepared } = diag;
     this.showPlan(prepared);
+    emit?.(planEvent(incident.id, prepared, ws.root));
     const extra = { summary: prepared.plan.summary, rootCause: prepared.plan.rootCause };
     if (!prompter.interactive) {
       reporter.note("not an interactive terminal: fixes need your approval, so nothing was changed.");
@@ -175,7 +186,7 @@ export class Engine {
 
     // 3. Apply.
     const applied = await applyPlan(prepared, ws, history, incident.id, {
-      onStep: (t) => reporter.step(t),
+      onStep: (t) => step(t),
       onOutput: (chunk) => {
         for (const l of chunk.split("\n")) if (l.trim()) reporter.note(`  ${truncate(l, 200)}`);
       },

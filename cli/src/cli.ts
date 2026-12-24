@@ -14,6 +14,7 @@ import { createModel, resolveModelName, resolveProvider } from "./providers.js";
 import { restoreFromManifest } from "./remediate.js";
 import { TerminalPrompter } from "./runner.js";
 import { ciSession } from "./ci.js";
+import { IDE_PROTOCOL, IdeChannel, IdePrompter } from "./ide.js";
 import { runSession, watchSession } from "./session.js";
 import { Reporter, c } from "./ui.js";
 import { parseArgs } from "./args.js";
@@ -136,15 +137,35 @@ async function main(argv: string[]): Promise<number> {
       const choice = createModel(config);
       if (choice.warning) reporter.warn(choice.warning);
       const model = choice.model;
-      const prompter = new TerminalPrompter();
-      const deps = { argv: argvCmd, shell, ws, config, reporter, prompter, model };
+      let channel: IdeChannel | null = null;
+      if (opts.ide) {
+        channel = new IdeChannel();
+        channel.emit({ type: "hello", protocol: IDE_PROTOCOL, version: version(), mode: command, command: argvCmd.join(" "), root: ws.root, model: model?.name ?? null });
+      }
+      const prompter = channel ? new IdePrompter(channel) : new TerminalPrompter();
+      const emit = channel
+        ? (e: Parameters<IdeChannel["emit"]>[0]) => {
+            if (e.type === "incident") channel!.currentIncident = e.id;
+            channel!.emit(e);
+          }
+        : undefined;
+      const deps = { argv: argvCmd, shell, ws, config, reporter, prompter, model, emit };
+      const done = (code: number) => {
+        channel?.emit({ type: "exit", code });
+        if (prompter instanceof TerminalPrompter) prompter.close();
+        else process.stdin.pause();
+        return code;
+      };
 
       if (command === "run") {
-        const code = await runSession(deps);
-        prompter.close();
-        return code;
+        if (channel) channel.onStop = () => process.exit(130);
+        return done(await runSession(deps));
       }
       const handle = watchSession(deps);
+      if (channel) {
+        channel.onRestart = () => prompter.target.onRestart?.();
+        channel.onStop = () => void handle.stop();
+      }
       let interrupts = 0;
       process.on("SIGINT", () => {
         if (++interrupts > 1) process.exit(130);
@@ -152,9 +173,7 @@ async function main(argv: string[]): Promise<number> {
         void handle.stop();
       });
       process.on("SIGTERM", () => void handle.stop());
-      const code = await handle.done;
-      prompter.close();
-      return code;
+      return done(await handle.done);
     }
 
     case "init":

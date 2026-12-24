@@ -13,6 +13,7 @@ import { Engine, type VerifyResult } from "./engine.js";
 import { History, newIncidentId, type IncidentStatus } from "./history.js";
 import type { ChatModel } from "./llm.js";
 import { restoreFromManifest, runCommand, type ApplyResult } from "./remediate.js";
+import type { Emit } from "./ide.js";
 import { ManagedProcess, type Prompter } from "./runner.js";
 import { c, type Reporter } from "./ui.js";
 import { SKIP_DIRS, type Workspace } from "./workspace.js";
@@ -27,6 +28,8 @@ export interface SessionDeps {
   model: ChatModel | null;
   /** Mirror the child's output (tests turn this off). */
   passthrough?: boolean;
+  /** Editor integration events (`--ide`). */
+  emit?: Emit;
 }
 
 const UNRESOLVED: IncidentStatus[] = ["reported", "no_fix", "diagnosis_failed", "rejected", "still_failing", "undone", "apply_failed"];
@@ -40,10 +43,14 @@ function shellCommand(cmd: string, cwd: string): Promise<number> {
 export async function runSession(d: SessionDeps): Promise<number> {
   const { ws, config, reporter, prompter } = d;
   const history = new History(ws.root);
-  const engine = new Engine({ ws, config, reporter, prompter, history, model: d.model });
+  const engine = new Engine({ ws, config, reporter, prompter, history, model: d.model, emit: d.emit });
   const display = d.argv.join(" ");
   const previousAttempts: string[] = [];
   let lastFix: { id: string; fingerprint: string; summary: string; filesWritten: string[] } | null = null;
+  const setStatus = (id: string, status: IncidentStatus) => {
+    history.update(id, { status });
+    d.emit?.({ type: "status", id, status });
+  };
 
   for (let attempt = 0; ; attempt++) {
     if (attempt > 0) reporter.info(`re-running ${c.bold(display)}…`);
@@ -52,7 +59,7 @@ export async function runSession(d: SessionDeps): Promise<number> {
 
     if (code === 0) {
       if (lastFix) {
-        history.update(lastFix.id, { status: "verified" });
+        setStatus(lastFix.id, "verified");
         reporter.ok(`${c.bold(display)} passes now (fixed by incident ${lastFix.id}).`);
       }
       if (signals.length) reporter.warn(`command succeeded but logged ${signals.length} error(s); not treating as a failure.`);
@@ -63,13 +70,13 @@ export async function runSession(d: SessionDeps): Promise<number> {
 
     if (lastFix) {
       const same = primary.fingerprint === lastFix.fingerprint;
-      history.update(lastFix.id, { status: same ? "still_failing" : "verified" });
+      setStatus(lastFix.id, same ? "still_failing" : "verified");
       if (same) {
         reporter.fail(`the fix from incident ${lastFix.id} did not resolve the failure.`);
         previousAttempts.push(lastFix.summary);
         if (lastFix.filesWritten.length && (await prompter.confirm("Undo that fix before trying again?", true))) {
           const undo = restoreFromManifest(ws, history, lastFix.id, true);
-          history.update(lastFix.id, { status: "undone" });
+          setStatus(lastFix.id, "undone");
           reporter.info(`restored ${undo.restored.join(", ")}`);
           previousAttempts[previousAttempts.length - 1] += " (undone)";
         }
@@ -172,7 +179,7 @@ export interface WatchHandle {
 export function watchSession(d: SessionDeps): WatchHandle {
   const { ws, config, reporter, prompter } = d;
   const history = new History(ws.root);
-  const engine = new Engine({ ws, config, reporter, prompter, history, model: d.model });
+  const engine = new Engine({ ws, config, reporter, prompter, history, model: d.model, emit: d.emit });
   const display = d.argv.join(" ");
 
   const monitor = new Monitor({ root: ws.root, ignore: config.ignoreOutput.map((r) => new RegExp(r)) });
