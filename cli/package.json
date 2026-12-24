@@ -1,7 +1,7 @@
 {
   "name": "sitemedic",
   "version": "0.1.0",
-  "description": "Local SRE agent for your dev loop: watches your dev server and tests, diagnoses breakages with Gemini, and fixes them with your permission.",
+  "description": "Local SRE agent for your dev loop: watches your dev server and tests, diagnoses breakages with Claude, Gemini or a local model, and fixes them with your permission.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -33,6 +33,8 @@
     "sre",
     "debugging",
     "gemini",
+    "claude",
+    "ollama",
     "dev-tools",
     "cli",
     "auto-fix"
