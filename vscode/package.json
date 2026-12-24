@@ -3,12 +3,30 @@
   "displayName": "SiteMedic",
   "description": "Catches what breaks while you develop, explains it, and fixes it after you approve the diff.",
   "version": "0.1.0",
+  "publisher": "subhojeet",
   "license": "Apache-2.0",
-  "publisher": "sitemedic",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0f766e",
+    "theme": "dark"
+  },
+  "keywords": [
+    "sre",
+    "debugging",
+    "auto-fix",
+    "claude",
+    "gemini",
+    "ollama",
+    "test failures"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/subhojeetchatterjee/sitemedic.git",
     "directory": "vscode"
+  },
+  "homepage": "https://github.com/subhojeetchatterjee/sitemedic/tree/main/vscode",
+  "bugs": {
+    "url": "https://github.com/subhojeetchatterjee/sitemedic/issues"
   },
   "engines": {
     "vscode": "^1.85.0"
