@@ -3,7 +3,7 @@
  * callback. On POSIX the child gets its own process group so stop/restart
  * also kills grandchildren (e.g. the server started by `npm run dev`).
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { stripAnsi } from "./ui.js";
 
@@ -126,7 +126,11 @@ export class ManagedProcess extends EventEmitter {
 
   private signal(child: ChildProcess, sig: NodeJS.Signals): void {
     try {
-      if (process.platform !== "win32" && child.pid) process.kill(-child.pid, sig);
+      if (process.platform === "win32" && child.pid) {
+        // No process groups or POSIX signals: end the whole tree, or the shell
+        // exits and leaves the real server (and its port) behind.
+        killTreeWindows(child.pid);
+      } else if (child.pid) process.kill(-child.pid, sig);
       else child.kill(sig);
     } catch {
       try {
@@ -158,6 +162,12 @@ export class ManagedProcess extends EventEmitter {
       partial = "";
     });
   }
+}
+
+/** Windows: terminate a process and all its descendants. */
+export function killTreeWindows(pid: number): void {
+  const r = spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true });
+  if (r.error) process.kill(pid);
 }
 
 // ── Prompts ─────────────────────────────────────────────────────────────────

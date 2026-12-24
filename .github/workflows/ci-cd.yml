@@ -44,29 +44,49 @@ jobs:
           mypy agent/ --ignore-missing-imports || true
 
   test-cli:
-    name: Test CLI package
-    runs-on: ubuntu-latest
+    name: Test CLI package (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    # Windows support is new and only exercised here: report, don't block.
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: ["20", "22"]
+        include:
+          - os: macos-latest
+            node: "20"
+          - os: windows-latest
+            node: "20"
+    defaults:
+      run:
+        working-directory: cli
     steps:
       - uses: actions/checkout@v4.2.2
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: cli/package-lock.json
 
+      - name: Set up Python (examples and evals)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install dependencies
-        run: cd cli && npm ci
+        run: npm ci
 
       - name: Type check
-        run: cd cli && npm run typecheck
+        run: npm run typecheck
 
       - name: Test
-        run: cd cli && npm test
+        run: npm test
 
       - name: Build and pack
-        run: cd cli && npm run build && npm pack --dry-run
+        run: npm run build && npm pack --dry-run
 
   test-frontend:
     name: Test Frontend

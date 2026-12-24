@@ -81,7 +81,8 @@ export function isTrigger(line: string): boolean {
 const VENDOR_RE = /(^|[/\\])(node_modules|site-packages|dist-packages|\.venv|venv|lib[/\\]python\d|<frozen|node:internal|internal[/\\]modules)/;
 
 function normalizeFile(raw: string, root: string): string | null {
-  let file = raw.trim().replace(/^file:\/\//, "");
+  // file:///C:/x.js → C:/x.js on Windows; file:///home/x.js → /home/x.js elsewhere.
+  let file = raw.trim().replace(/^file:\/\//, "").replace(/^\/([A-Za-z]:[\\/])/, "$1");
   if (file.startsWith("node:") || file.startsWith("<")) return null;
   try {
     file = decodeURIComponent(file);

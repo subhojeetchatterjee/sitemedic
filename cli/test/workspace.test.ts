@@ -41,7 +41,8 @@ describe("Redactor", () => {
 });
 
 describe("Workspace", () => {
-  it("refuses paths outside the project, secrets, and symlink escapes", () => {
+  // Creating symlinks needs admin rights or developer mode on Windows.
+  it.skipIf(process.platform === "win32")("refuses paths outside the project, secrets, and symlink escapes", () => {
     const root = tempProject({ "src/a.js": "x", ".env": "SECRET=1", ".env.example": "SECRET=", "id_rsa": "k" });
     const outside = path.join(path.dirname(root), `outside-${path.basename(root)}.txt`);
     fs.writeFileSync(outside, "nope");

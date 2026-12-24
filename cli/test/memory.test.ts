@@ -85,7 +85,8 @@ describe("monorepos", () => {
     expect(plan?.summary).toContain("packages/api/package.json");
   });
 
-  it("finds a Python package's own virtualenv", () => {
+  // The venv layout differs on Windows (Scripts\\python.exe).
+  it.skipIf(process.platform === "win32")("finds a Python package's own virtualenv", () => {
     const root = tempProject({ "svc/pyproject.toml": "[project]\nname='svc'\n", "svc/.venv/bin/python": "", "svc/app/main.py": "" });
     expect(packageDirFor(root, "svc/app/main.py", "python")).toBe("svc");
     const argv = installCommand(root, "python", ["requests"], false, "svc");

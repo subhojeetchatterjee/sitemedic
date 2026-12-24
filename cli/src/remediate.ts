@@ -201,7 +201,12 @@ export function pidsOnPort(port: number): number[] {
 }
 
 export function processCommand(pid: number): string | null {
-  if (process.platform === "win32") return null;
+  if (process.platform === "win32") {
+    // "node.exe","1234","Console","1","45,000 K"
+    const r = spawnSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true });
+    const m = /^"([^"]+)","(\d+)"/.exec((r.stdout ?? "").trim());
+    return m && Number(m[2]) === pid ? m[1]! : null;
+  }
   const r = spawnSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf8" });
   const out = (r.stdout ?? "").trim();
   return out ? (out.length > 120 ? `${out.slice(0, 120)}…` : out) : null;
