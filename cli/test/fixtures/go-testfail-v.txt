@@ -1,0 +1,8 @@
+=== RUN   TestDiscount
+    discount_test.go:8: Discount(200, 15) = 200, want 170
+--- FAIL: TestDiscount (0.00s)
+=== RUN   TestNoDiscount
+--- PASS: TestNoDiscount (0.00s)
+FAIL
+FAIL	example.com/shop	0.001s
+FAIL

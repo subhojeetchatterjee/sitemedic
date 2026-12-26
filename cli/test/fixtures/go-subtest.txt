@@ -1,0 +1,6 @@
+--- FAIL: TestPrice (0.00s)
+    --- FAIL: TestPrice/zero (0.00s)
+        price_test.go:12: got -1
+FAIL
+FAIL	example.com/shop	0.002s
+FAIL

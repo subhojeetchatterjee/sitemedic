@@ -2,6 +2,13 @@
 
 All notable changes to the `sitemedic` npm package. Versions follow [semantic versioning](https://semver.org/). Releases are tagged `cli-v<version>`.
 
+## Unreleased
+
+- Go, Rust and Java: detects compiler errors (Go, rustc, javac, also through Maven and Gradle), test failures (`go test`, `cargo test`, JUnit through Maven Surefire and Gradle), panics and exceptions, and lint errors (`go vet`, golangci-lint, clippy), with project-relative locations. Java stack frames are mapped to the source files in the project.
+- Missing Go modules and Rust crates are reported as missing dependencies. A missing `go.sum` entry for a module that `go.mod` already requires gets a built-in fix (`go get module@version`); otherwise the model can propose `go get` or `cargo add`.
+- `go.sum`, `Cargo.lock`, `vendor/` and `target/` are never edited by a fix.
+- `doctor` checks for `go` and `cargo` in projects that use them, and now asks for Node 20 or newer (it still said 18.17).
+
 ## 0.1.2 — 2026-12-26
 
 - Requires Node.js 20 or newer (Node 18 no longer gets security updates).

@@ -1,0 +1,8 @@
+error[E0425]: cannot find function `missing_fn` in this scope
+  --> crates/shop/src/lib.rs:20:26
+   |
+20 | pub fn broken() -> u32 { missing_fn() }
+   |                          ^^^^^^^^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `shop` (lib) due to 1 previous error

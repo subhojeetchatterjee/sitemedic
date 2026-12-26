@@ -76,7 +76,7 @@ Nothing leaves your machine. Pick a model that supports tool calling; quality va
 
 With `"provider": "auto"`, SiteMedic uses whichever of Gemini and Claude has credentials, and Gemini when both do. `npx sitemedic doctor` shows which provider and model it will use, and checks that they answer.
 
-SiteMedic is a Node CLI (Node ≥ 20), but it wraps **any** command. Python projects work the same way: `npx sitemedic run -- pytest`.
+SiteMedic is a Node CLI (Node ≥ 20), but it wraps **any** command, and understands the output of JavaScript/TypeScript, Python, Go, Rust and Java tools: `npx sitemedic run -- pytest`, `npx sitemedic run -- go test ./...`, `npx sitemedic run -- cargo test`, `npx sitemedic run -- mvn test`.
 
 Then add scripts:
 
@@ -93,7 +93,7 @@ Then add scripts:
 
 | | `sitemedic watch -- <cmd>` | `sitemedic run -- <cmd>` |
 |---|---|---|
-| For | dev servers, `vitest --watch`, `uvicorn --reload`, `tsc --watch` | `npm test`, `pytest`, `npm run build` |
+| For | dev servers, `vitest --watch`, `uvicorn --reload`, `tsc --watch` | `npm test`, `pytest`, `go test ./...`, `cargo test`, `mvn test`, `npm run build` |
 | On a breakage | handles each new incident as it appears, while the command keeps running | waits for the command to finish, then diagnoses the most fundamental failure |
 | Verification | restarts if needed, then watches for the same error for 8 s (or runs `--verify <cmd>`) | re-runs the command and repeats up to `--max-attempts` (default 3) |
 | After a crash | restarts on file change, or type `rs` | — |
@@ -104,12 +104,12 @@ Your keyboard input still reaches the wrapped command. SiteMedic only takes over
 
 | Breakage | Detected from | Fixed by |
 |---|---|---|
-| Runtime errors (Node, Python) | stack traces and tracebacks; project frames are ranked above `node_modules` and `site-packages` | model: code patch |
-| Test failures | Jest, Vitest, `node --test`, pytest, unittest | model: code patch (it doesn't weaken tests) |
-| Type and build errors | `tsc` (both output formats), mypy, syntax errors | model: code patch |
+| Runtime errors | Node stack traces, Python tracebacks, Go panics, Rust panics, Java exceptions (the deepest `Caused by:` first); project frames are ranked above dependencies and the standard library | model: code patch |
+| Test failures | Jest, Vitest, `node --test`, pytest, unittest, `go test`, `cargo test`, JUnit (Maven Surefire, Gradle) | model: code patch (it doesn't weaken tests) |
+| Type and build errors | `tsc` (both output formats), mypy, syntax errors, the Go compiler, rustc, javac (also through Maven and Gradle) | model: code patch |
 | Bundler errors | esbuild, Vite, webpack, Next.js | model: code patch |
-| Lint errors | ESLint, ruff | model: code patch |
-| Missing dependency | `Cannot find module/package`, `ModuleNotFoundError` | **built-in** reinstall if the package is already declared; otherwise the model proposes an install or fixes a misspelled import |
+| Lint errors | ESLint, ruff, `go vet`, golangci-lint, clippy | model: code patch |
+| Missing dependency | `Cannot find module/package`, `ModuleNotFoundError`, Go's `no required module provides package` and `missing go.sum entry`, Rust's unlinked crates | **built-in** reinstall if the package is already declared (for Go: `go get` at the version in go.mod); otherwise the model proposes an install (`npm`/`pip`/…, `go get`, `cargo add`, or an edit to `pom.xml`/`build.gradle`) or fixes a misspelled import |
 | Port already in use | `EADDRINUSE`, `Address already in use` | **built-in**: shows which process holds the port, stops it on approval, restarts |
 | Anything else that exits non-zero | exit code plus the last output | model |
 
@@ -215,7 +215,7 @@ The test suite uses a scripted fake model (`test/helpers.ts`), a fake Claude cli
 
 ### Evals
 
-`evals/cases/` holds 12 small Node and Python projects, each with one real bug and a reference fix.
+`evals/cases/` holds 15 small Node, Python, Go, Rust and Java projects, each with one real bug and a reference fix. Cases whose toolchain isn't installed are skipped.
 
 ```bash
 npm run eval:check                             # offline: each case fails, is detected, and passes with its fix

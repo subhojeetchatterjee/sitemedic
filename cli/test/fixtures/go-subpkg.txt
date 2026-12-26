@@ -1,0 +1,5 @@
+--- FAIL: TestDiscount (0.00s)
+    discount_test.go:8: Discount(200, 15) = 200, want 170
+FAIL
+FAIL	example.com/shop/pricing	0.001s
+FAIL

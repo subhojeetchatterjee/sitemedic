@@ -1,0 +1,6 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running `target/debug/shop`
+
+thread 'main' (7) panicked at src/main.rs:2:10:
+range end index 4 out of range for slice of length 3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

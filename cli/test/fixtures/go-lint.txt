@@ -1,0 +1,16 @@
+main.go:7:19: printf: fmt.Printf format %d has arg name of wrong type string (govet)
+	fmt.Printf("item %d\n", name)
+	                 ^
+main.go:16:2: S1023: redundant return statement (staticcheck)
+	return
+	^
+main.go:10:6: func unused is unused (unused)
+func unused() {}
+     ^
+main.go:12:6: func check is unused (unused)
+func check(err error) {
+     ^
+4 issues:
+* govet: 1
+* staticcheck: 1
+* unused: 2

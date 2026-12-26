@@ -1,0 +1,2 @@
+2026/12/26 10:30:50 listen tcp :8080: bind: address already in use
+exit status 1

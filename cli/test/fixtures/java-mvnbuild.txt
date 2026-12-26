@@ -1,0 +1,21 @@
+[ERROR] COMPILATION ERROR : 
+[ERROR] /home/dev/app/src/main/java/com/example/shop/Cart.java:[9,35] cannot find symbol
+  symbol:   method quantity()
+  location: variable it of type com.example.shop.Item
+[ERROR] /home/dev/app/src/main/java/com/example/shop/Cart.java:[11,22] cannot find symbol
+  symbol:   variable tax
+  location: class com.example.shop.Cart
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.16.0:compile (default-compile) on project shop: Compilation failure: Compilation failure: 
+[ERROR] /home/dev/app/src/main/java/com/example/shop/Cart.java:[9,35] cannot find symbol
+[ERROR]   symbol:   method quantity()
+[ERROR]   location: variable it of type com.example.shop.Item
+[ERROR] /home/dev/app/src/main/java/com/example/shop/Cart.java:[11,22] cannot find symbol
+[ERROR]   symbol:   variable tax
+[ERROR]   location: class com.example.shop.Cart
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
