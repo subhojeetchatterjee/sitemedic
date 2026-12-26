@@ -5,9 +5,9 @@ const AGENT_API_KEY = process.env.AGENT_API_KEY || "";
 
 export async function POST(
   _req: NextRequest,
-  { params }: { params: { action: string } }
+  { params }: { params: Promise<{ action: string }> }
 ) {
-  const action = params.action;
+  const { action } = await params;
   if (action !== "pause" && action !== "resume") {
     return NextResponse.json({ error: "Action must be pause or resume" }, { status: 400 });
   }

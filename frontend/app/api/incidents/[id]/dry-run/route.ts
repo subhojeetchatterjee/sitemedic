@@ -5,8 +5,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(
   _req: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 55_000);
@@ -14,7 +15,7 @@ export async function POST(
     let upstream: Response;
     try {
       upstream = await fetch(
-        `${agentUrl()}/api/incidents/${params.id}/dry-run`,
+        `${agentUrl()}/api/incidents/${id}/dry-run`,
         {
           method: "POST",
           headers: { "X-API-Key": agentApiKey() },

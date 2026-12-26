@@ -1,7 +1,8 @@
 # Multi-stage build for Next.js frontend
 
 # Stage 1: Builder
-FROM node:18-alpine AS builder
+# Node 24: firebase 13's @firebase/firestore requires Node >= 24.12.
+FROM node:24-alpine AS builder
 
 ARG BUILD_DATE
 ARG VCS_REF
@@ -34,7 +35,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Production runtime
-FROM node:18-alpine
+FROM node:24-alpine
 
 ARG BUILD_DATE
 ARG VCS_REF
@@ -54,7 +55,7 @@ RUN apk add --no-cache curl
 COPY package*.json ./
 
 # Install production dependencies only
-RUN npm ci --only=production
+RUN npm ci --omit=dev
 
 # Copy built application from builder
 COPY --from=builder /app/.next ./.next

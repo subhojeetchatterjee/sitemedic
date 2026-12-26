@@ -299,10 +299,12 @@ function exportJson(events: TLEvent[], incidentId: string) {
   URL.revokeObjectURL(url);
 }
 
-async function exportPng(containerRef: React.RefObject<HTMLDivElement>, incidentId: string) {
+async function exportPng(containerRef: React.RefObject<HTMLDivElement | null>, incidentId: string) {
+  const node = containerRef.current;
+  if (!node) return;
   try {
     const { toPng } = await import("html-to-image");
-    const dataUrl = await toPng(containerRef.current!, {
+    const dataUrl = await toPng(node, {
       backgroundColor: "#030712",
       cacheBust: true,
     });

@@ -3,10 +3,11 @@ import { agentUrl, agentApiKey } from "@/lib/agent";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
   try {
     const body = await req.json();
-    const res = await fetch(`${agentUrl()}/api/incidents/${params.id}/approve`, {
+    const res = await fetch(`${agentUrl()}/api/incidents/${id}/approve`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

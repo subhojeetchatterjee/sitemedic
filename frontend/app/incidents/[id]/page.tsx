@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { Incident, AuditEvent } from "@/lib/types";
@@ -170,23 +170,24 @@ function ApprovalWidget({ incident }: { incident: Incident }) {
 
 // ── Page ──────────────────────────────────────────────────────────────────
 
-export default function IncidentPage({ params }: { params: { id: string } }) {
+export default function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const [incident, setIncident] = useState<Incident | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
 
   // Real-time Firestore listener for incident
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "incidents", params.id), snap => {
+    const unsub = onSnapshot(doc(db, "incidents", id), snap => {
       if (snap.exists()) setIncident(snap.data() as Incident);
     });
     return unsub;
-  }, [params.id]);
+  }, [id]);
 
   // Fetch audit events (refresh every 30s for live incidents)
   useEffect(() => {
     let timer: ReturnType<typeof setInterval>;
     function load() {
-      fetch(`/api/incidents/${params.id}/audit`)
+      fetch(`/api/incidents/${id}/audit`)
         .then(r => r.json())
         .then(setAuditEvents)
         .catch(() => {});
@@ -194,7 +195,7 @@ export default function IncidentPage({ params }: { params: { id: string } }) {
     load();
     timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
-  }, [params.id]);
+  }, [id]);
 
   if (!incident) {
     return (
