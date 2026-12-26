@@ -1,0 +1,31 @@
+error: the loop variable `i` is only used to index `names`
+ --> src/main.rs:7:14
+  |
+7 |     for i in 0..names.len() {
+  |              ^^^^^^^^^^^^^^
+  |
+note: for this index operation
+ --> src/main.rs:8:24
+  |
+8 |         println!("{}", names[i]);
+  |                        ^^^^^^^^
+  = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop
+  = note: `-D clippy::needless-range-loop` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(clippy::needless_range_loop)]`
+help: consider using an iterator
+  |
+7 -     for i in 0..names.len() {
+7 +     for <item> in &names {
+  |
+
+error: useless use of `vec!`
+ --> src/main.rs:2:17
+  |
+2 |     let names = vec!["pen".to_string()];
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^ help: you can use an array directly: `["pen".to_string()]`
+  |
+  = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#useless_vec
+  = note: `-D clippy::useless-vec` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(clippy::useless_vec)]`
+
+error: could not compile `shop` (bin "shop") due to 2 previous errors

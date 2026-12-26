@@ -1,0 +1,2 @@
+main.go:6:2: no required module provides package github.com/google/uuid; to add it:
+	go get github.com/google/uuid

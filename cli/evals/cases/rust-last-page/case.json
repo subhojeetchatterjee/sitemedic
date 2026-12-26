@@ -1,0 +1,5 @@
+{
+  "description": "page() slices start..start+per_page without clamping, so the last, partial page panics.",
+  "language": "rust",
+  "command": ["cargo", "test"]
+}

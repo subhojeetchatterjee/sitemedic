@@ -14,6 +14,9 @@ import { stripAnsi } from "../src/ui.js";
 const casesDir = path.join(__dirname, "..", "evals", "cases");
 const cases = fs.readdirSync(casesDir).filter((n) => fs.existsSync(path.join(casesDir, n, "case.json")));
 const python = ["python3", "python"].find((p) => spawnSync(p, ["--version"]).status === 0);
+/** Go, Rust and Java cases run only where that toolchain is installed (CI runners have all three). */
+const VERSION_ARGS: Record<string, string[]> = { go: ["version"], java: ["-version"] };
+const installed = (cmd: string) => spawnSync(cmd, VERSION_ARGS[cmd] ?? ["--version"]).status === 0;
 
 function prepare(name: string, withFix: boolean): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `sitemedic-evalcase-${name}-`));
@@ -23,19 +26,23 @@ function prepare(name: string, withFix: boolean): string {
 }
 
 function run(argv: string[], cwd: string) {
-  const r = spawnSync(argv[0]!, argv.slice(1), { cwd, encoding: "utf8", timeout: 30_000 });
+  // A first cargo build can take a while on a cold runner.
+  const r = spawnSync(argv[0]!, argv.slice(1), { cwd, encoding: "utf8", timeout: 120_000 });
   return { code: r.status ?? 1, output: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
 
 describe("eval cases", () => {
-  it("has a dozen cases across Node and Python", () => {
-    expect(cases.length).toBeGreaterThanOrEqual(12);
+  it("has cases for Node, Python, Go, Rust and Java", () => {
+    expect(cases.length).toBeGreaterThanOrEqual(15);
+    const languages = new Set(cases.map((n) => (JSON.parse(fs.readFileSync(path.join(casesDir, n, "case.json"), "utf8")) as { language: string }).language));
+    expect([...languages].sort()).toEqual(["go", "java", "node", "python", "rust"]);
   });
 
   for (const name of cases) {
     const meta = JSON.parse(fs.readFileSync(path.join(casesDir, name, "case.json"), "utf8")) as { language: string; command: string[] };
     const argv = meta.command[0] === "python3" ? [python ?? "python3", ...meta.command.slice(1)] : meta.command;
-    it.skipIf(meta.language === "python" && !python)(`${name}: fails as shipped, is detected, passes with the reference fix`, () => {
+    const missing = meta.language === "python" ? !python : !installed(argv[0]!);
+    it.skipIf(missing)(`${name}: fails as shipped, is detected, passes with the reference fix`, { timeout: 300_000 }, () => {
       const buggy = prepare(name, false);
       const before = run(argv, buggy);
       expect(before.code, before.output).not.toBe(0);

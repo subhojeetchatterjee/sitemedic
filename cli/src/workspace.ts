@@ -29,6 +29,8 @@ export const SKIP_DIRS = new Set([
   ".ruff_cache",
   "coverage",
   "target",
+  "vendor",
+  ".gradle",
   ".idea",
   ".vscode",
 ]);
@@ -249,6 +251,8 @@ export type PythonManager = "pip" | "uv" | "poetry";
 const PACKAGE_MARKERS = {
   node: ["package.json"],
   python: ["pyproject.toml", "setup.py", "setup.cfg", "requirements.txt"],
+  go: ["go.mod"],
+  rust: ["Cargo.toml"],
 };
 
 /** Directories from `dir` up to `root` (both inclusive), nearest first. */
@@ -266,10 +270,10 @@ function upTo(root: string, dir: string): string[] {
 
 /**
  * The package that owns `file` in a monorepo: the nearest directory (up to the
- * project root) with a package.json / pyproject.toml. Returns a root-relative
+ * project root) with a package.json / pyproject.toml / go.mod / Cargo.toml. Returns a root-relative
  * path, "." for the root itself.
  */
-export function packageDirFor(root: string, file: string | undefined, ecosystem: "node" | "python"): string {
+export function packageDirFor(root: string, file: string | undefined, ecosystem: keyof typeof PACKAGE_MARKERS): string {
   if (!file) return ".";
   for (const d of upTo(root, path.dirname(file))) {
     if (PACKAGE_MARKERS[ecosystem].some((m) => fs.existsSync(path.join(d, m)))) {
@@ -314,11 +318,14 @@ export function pythonExecutable(root: string, dir = "."): string {
 /** The argv that installs `packages` (or all declared deps when empty), run in `dir`. */
 export function installCommand(
   root: string,
-  ecosystem: "node" | "python",
+  ecosystem: "node" | "python" | "go" | "rust",
   packages: string[],
   dev = false,
   dir = ".",
 ): string[] {
+  // Go: "go get mod@version" adds a module (and its go.sum entries); "go mod tidy" syncs go.mod/go.sum.
+  if (ecosystem === "go") return packages.length ? ["go", "get", ...packages] : ["go", "mod", "tidy"];
+  if (ecosystem === "rust") return packages.length ? ["cargo", "add", ...(dev ? ["--dev"] : []), ...packages] : ["cargo", "fetch"];
   if (ecosystem === "node") {
     const pm = detectNodeManager(root, dir);
     if (!packages.length) return [pm, "install"];
@@ -337,6 +344,29 @@ export function installCommand(
     return [py, "-m", "pip", "install", ...req];
   }
   return [py, "-m", "pip", "install", ...packages];
+}
+
+/**
+ * The go.mod requirement that provides a package, as "module@version"
+ * (the longest required module path that is a prefix of the package path).
+ */
+export function goRequirementFor(root: string, pkg: string, dir = "."): string | null {
+  let text: string;
+  try {
+    text = fs.readFileSync(path.join(root, dir, "go.mod"), "utf8");
+  } catch {
+    return null;
+  }
+  let best: { mod: string; version: string } | null = null;
+  let inBlock = false;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\/\/.*/, "").trim();
+    if (/^require\s*\($/.test(line)) inBlock = true;
+    else if (inBlock && line === ")") inBlock = false;
+    const m = (inBlock ? /^(\S+)\s+(v\S+)$/ : /^require\s+(\S+)\s+(v\S+)$/).exec(line);
+    if (m && (pkg === m[1] || pkg.startsWith(`${m[1]}/`)) && (!best || m[1]!.length > best.mod.length)) best = { mod: m[1]!, version: m[2]! };
+  }
+  return best ? `${best.mod}@${best.version}` : null;
 }
 
 /** Is a Node package declared in package.json? */

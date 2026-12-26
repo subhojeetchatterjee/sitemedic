@@ -1,0 +1,10 @@
+error[E0432]: unresolved import `serde`
+ --> src/main.rs:1:5
+  |
+1 | use serde::Serialize;
+  |     ^^^^^ use of unresolved module or unlinked crate `serde`
+  |
+  = help: if you wanted to use a crate named `serde`, use `cargo add serde` to add it to your `Cargo.toml`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `shop` (bin "shop") due to 1 previous error

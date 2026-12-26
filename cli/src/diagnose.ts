@@ -62,7 +62,8 @@ What a good fix looks like:
 - Fix the cause, not the symptom. Prefer changing application code over tests; change a test only
   when the test itself is clearly wrong (for example, it contradicts the documented behaviour).
 - Never delete, skip, or weaken tests or assertions to make them pass. Never hide errors with broad
-  try/except, empty catch blocks, \`// @ts-ignore\`, \`any\` casts, or \`# type: ignore\`.
+  try/except, empty catch blocks, \`// @ts-ignore\`, \`any\` casts, \`# type: ignore\`, \`//nolint\`,
+  \`#[allow(...)]\`, or \`@SuppressWarnings\`.
 - Keep the diff minimal. Do not reformat, rename, or refactor unrelated code.
 - edit_file edits are exact find/replace. "find" must be copied verbatim from read_file output
   WITHOUT the line-number prefix ("  12| "), with exact indentation, and must occur exactly once in
@@ -70,8 +71,10 @@ What a good fix looks like:
 - install_dependency only when a third-party package is genuinely not installed. If the import is
   misspelled or the package is already declared, fix the code or install declared dependencies
   (empty packages list) instead. Use the distribution name (e.g. "PyYAML" for "import yaml").
-  In a monorepo, set dir to the package that needs the dependency (where its package.json or
-  pyproject.toml is).
+  Go: the module path (runs go get; add @version to pin one). Rust: the crate name (runs cargo add).
+  Java has no install action: add the dependency to pom.xml or build.gradle(.kts) with edit_file.
+  In a monorepo, set dir to the package that needs the dependency (where its package.json,
+  pyproject.toml, go.mod or Cargo.toml is).
 - If project notes from the developer are included, follow them.
 - free_port only for "address already in use" errors.
 - Add a restart action when the running process must be restarted to pick up the fix (a crashed or
@@ -157,7 +160,7 @@ export const TOOLS: ToolSpec[] = [
                 },
               },
               content: str("create_file: full file content."),
-              ecosystem: { type: "string", enum: ["node", "python"], description: "install_dependency only." },
+              ecosystem: { type: "string", enum: ["node", "python", "go", "rust"], description: "install_dependency only." },
               packages: { type: "array", items: { type: "string" }, description: "install_dependency: package names; empty = install declared dependencies." },
               dev: { type: "boolean", description: "install_dependency: development dependency." },
               dir: str("install_dependency: the package directory to install in (monorepos), relative to the project root. Default '.'."),

@@ -98,6 +98,10 @@ export const DEFAULT_READ_ONLY = [
   "poetry.lock",
   "uv.lock",
   "Pipfile.lock",
+  "go.sum",
+  "Cargo.lock",
+  "vendor/**",
+  "target/**",
 ];
 
 /** Template env files are fine to read: they document variables without values. */

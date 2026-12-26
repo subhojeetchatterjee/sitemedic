@@ -1,0 +1,20 @@
+--- FAIL: TestLastPage (0.00s)
+panic: runtime error: slice bounds out of range [:4] with capacity 3 [recovered, repanicked]
+
+goroutine 5 [running]:
+testing.tRunner.func1.2({0x163580, 0x4000016060})
+	/usr/local/go/src/testing/testing.go:1872 +0x19c
+testing.tRunner.func1()
+	/usr/local/go/src/testing/testing.go:1875 +0x31c
+panic({0x163580?, 0x4000016060?})
+	/usr/local/go/src/runtime/panic.go:783 +0x120
+example.com/shop.Page(...)
+	/home/dev/app/page.go:4
+example.com/shop.TestLastPage(0x4000003500?)
+	/home/dev/app/page_test.go:6 +0x58
+testing.tRunner(0x4000003500, 0x180e50)
+	/usr/local/go/src/testing/testing.go:1934 +0xc8
+created by testing.(*T).Run in goroutine 1
+	/usr/local/go/src/testing/testing.go:1997 +0x364
+FAIL	example.com/shop	0.004s
+FAIL

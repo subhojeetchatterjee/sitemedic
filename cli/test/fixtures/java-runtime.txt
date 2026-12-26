@@ -1,0 +1,7 @@
+Exception in thread "main" java.lang.IllegalStateException: stock lookup failed
+	at com.example.shop.Main.run(Main.java:18)
+	at com.example.shop.Main.main(Main.java:11)
+Caused by: java.lang.NullPointerException: Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null
+	at com.example.shop.Main.stock(Main.java:7)
+	at com.example.shop.Main.run(Main.java:16)
+	... 1 more

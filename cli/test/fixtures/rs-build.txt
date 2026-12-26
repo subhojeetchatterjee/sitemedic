@@ -1,0 +1,34 @@
+error[E0425]: cannot find value `tax` in this scope
+  --> src/cart.rs:12:11
+   |
+12 |     sum + tax
+   |           ^^^ not found in this scope
+
+error[E0277]: cannot multiply `f64` by `u32`
+  --> src/cart.rs:10:25
+   |
+10 |         sum += it.price * it.qty;
+   |                         ^ no implementation for `f64 * u32`
+   |
+   = help: the trait `Mul<u32>` is not implemented for `f64`
+help: the following other types implement trait `Mul<Rhs>`
+  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/internal_macros.rs:22:8
+   |
+   = note: `&f64` implements `Mul<f64>`
+  ::: /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/internal_macros.rs:33:8
+   |
+   = note: `f64` implements `Mul<&f64>`
+  ::: /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/internal_macros.rs:44:8
+   |
+   = note: `&f64` implements `Mul`
+  --> /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/arith.rs:344:8
+   |
+   = note: `f64` implements `Mul`
+  ::: /rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library/core/src/ops/arith.rs:359:0
+   |
+   = note: in this macro invocation
+   = note: this error originates in the macro `forward_ref_binop` which comes from the expansion of the macro `mul_impl` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+Some errors have detailed explanations: E0277, E0425.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `shop` (bin "shop") due to 2 previous errors

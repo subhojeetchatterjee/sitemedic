@@ -62,6 +62,14 @@ export function commandFor(c) {
   return [process.platform === "win32" && cmd === "python3" ? "python" : cmd, ...args];
 }
 
+const VERSION_ARGS = { go: ["version"], java: ["-version"] };
+
+/** Is the case's toolchain installed? (macOS has a `java` stub that only prints "no Java runtime".) */
+export function toolchainAvailable(c) {
+  const [cmd] = commandFor(c);
+  return spawnSync(cmd, VERSION_ARGS[cmd] ?? ["--version"], { encoding: "utf8" }).status === 0;
+}
+
 export function copyProject(c, withFix = false) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `sitemedic-eval-${c.name}-`));
   fs.cpSync(path.join(c.dir, "project"), dir, { recursive: true });
@@ -70,7 +78,8 @@ export function copyProject(c, withFix = false) {
 }
 
 function run(argv, cwd) {
-  const r = spawnSync(argv[0], argv.slice(1), { cwd, encoding: "utf8", timeout: 60_000, env: { ...process.env, FORCE_COLOR: "0" } });
+  // A first cargo build can take a while on a cold machine.
+  const r = spawnSync(argv[0], argv.slice(1), { cwd, encoding: "utf8", timeout: 120_000, env: { ...process.env, FORCE_COLOR: "0" } });
   return { code: r.status ?? 1, output: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
 
@@ -192,20 +201,31 @@ async function main() {
 
   if (opts.check) {
     let bad = 0;
+    let skipped = 0;
     for (const c of cases) {
+      if (!toolchainAvailable(c)) {
+        skipped++;
+        console.log(`skip ${c.name.padEnd(28)} ${commandFor(c)[0]} is not installed`);
+        continue;
+      }
       const r = checkCase(c);
       if (!r.ok) bad++;
       const where = r.signal?.location ? ` @ ${r.signal.location.file}:${r.signal.location.line}` : "";
       console.log(`${r.ok ? "ok  " : "FAIL"} ${c.name.padEnd(28)} ${r.signal ? `${r.signal.kind}${where}` : ""}`);
       for (const p of r.problems) console.log(`     ${p}`);
     }
-    console.log(`\n${cases.length - bad}/${cases.length} cases valid`);
+    const ran = cases.length - skipped;
+    console.log(`\n${ran - bad}/${ran} cases valid${skipped ? ` (${skipped} skipped: toolchain not installed)` : ""}`);
     return bad ? 1 : 0;
   }
 
   const results = [];
   for (let i = 0; i < opts.runs; i++) {
     for (const c of cases) {
+      if (!toolchainAvailable(c)) {
+        if (i === 0) console.log(`${c.name.padEnd(28)} skipped: ${commandFor(c)[0]} is not installed`);
+        continue;
+      }
       process.stdout.write(`${c.name.padEnd(28)} `);
       try {
         const r = await liveCase(c, opts);

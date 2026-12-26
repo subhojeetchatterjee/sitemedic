@@ -6,6 +6,8 @@ import fs from "node:fs";
 import { c } from "./ui.js";
 import { AccessError, type Workspace } from "./workspace.js";
 
+export type Ecosystem = "node" | "python" | "go" | "rust";
+
 export interface Edit {
   find: string;
   replace: string;
@@ -14,7 +16,7 @@ export interface Edit {
 export type Action =
   | { type: "edit_file"; file: string; edits: Edit[]; reason: string }
   | { type: "create_file"; file: string; content: string; reason: string }
-  | { type: "install_dependency"; ecosystem: "node" | "python"; packages: string[]; dev?: boolean; dir?: string; reason: string }
+  | { type: "install_dependency"; ecosystem: Ecosystem; packages: string[]; dev?: boolean; dir?: string; reason: string }
   | { type: "free_port"; port: number; reason: string }
   | { type: "restart"; reason: string };
 
@@ -35,6 +37,10 @@ export interface PreparedPlan {
 }
 
 const PKG_RE = /^(?:@[a-z0-9][\w.-]*\/)?[A-Za-z0-9][\w.-]*(?:\[[\w,.-]+\])?(?:(?:@|==|>=|<=|~=|!=|>|<|\^|~)[\w.*+^~<>=!-]+)?$/;
+/** A Go module or package path ("github.com/google/uuid", optionally "@v1.6.0"). */
+const GO_MODULE_RE = /^[a-z0-9][\w.-]*\.[a-z]{2,}(?:\/[\w.~-]+)*(?:@[\w.+~-]+)?$/;
+/** A crates.io crate, optionally with a version requirement ("serde", "serde@1.0"). */
+const CRATE_RE = /^[A-Za-z0-9][\w-]*(?:@[\w.^~=<>*+-]+)?$/;
 
 /** Coerce raw model arguments into a FixPlan (shape only; see preparePlan). */
 export function planFromArgs(args: Record<string, unknown>): FixPlan {
@@ -54,15 +60,18 @@ export function planFromArgs(args: Record<string, unknown>): FixPlan {
         };
       case "create_file":
         return { type: "create_file", file: String(a.file ?? ""), content: String(a.content ?? ""), reason };
-      case "install_dependency":
+      case "install_dependency": {
+        const ecosystem: Ecosystem = a.ecosystem === "python" || a.ecosystem === "go" || a.ecosystem === "rust" ? a.ecosystem : "node";
         return {
           type: "install_dependency",
-          ecosystem: a.ecosystem === "python" ? "python" : "node",
+          ecosystem,
           packages: (Array.isArray(a.packages) ? a.packages : []).map(String),
-          dev: Boolean(a.dev),
+          // Go has no dev dependencies.
+          dev: ecosystem !== "go" && Boolean(a.dev),
           ...(typeof a.dir === "string" && a.dir.trim() && a.dir.trim() !== "." ? { dir: a.dir.trim().replace(/\\/g, "/").replace(/\/+$/, "") } : {}),
           reason,
         };
+      }
       case "free_port":
         return { type: "free_port", port: Number(a.port), reason };
       case "restart":
@@ -134,8 +143,11 @@ export function preparePlan(plan: FixPlan, ws: Workspace): PreparedPlan {
         files.set(key, { before: null, after: action.content });
       } else if (action.type === "install_dependency") {
         if (action.packages.length > 10) throw new PlanError("install_dependency: at most 10 packages");
+        const re = { node: PKG_RE, python: PKG_RE, go: GO_MODULE_RE, rust: CRATE_RE }[action.ecosystem];
         for (const p of action.packages) {
-          if (!PKG_RE.test(p)) throw new PlanError(`install_dependency: ${JSON.stringify(p)} is not a valid package name`);
+          if (!re.test(p) || p.split("/").includes("..") || /@none$/.test(p)) {
+            throw new PlanError(`install_dependency: ${JSON.stringify(p)} is not a valid package name (${action.ecosystem})`);
+          }
         }
         if (action.dir) {
           const abs = ws.resolve(action.dir, "read");

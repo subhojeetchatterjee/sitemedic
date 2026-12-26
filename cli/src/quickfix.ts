@@ -5,7 +5,7 @@
 import type { Signal } from "./detect.js";
 import type { FixPlan } from "./plan.js";
 import { pidsOnPort, processCommand } from "./remediate.js";
-import { detectNodeManager, nodeDependencyDeclared, packageDirFor, pythonRequirementFor } from "./workspace.js";
+import { detectNodeManager, goRequirementFor, nodeDependencyDeclared, packageDirFor, pythonRequirementFor } from "./workspace.js";
 
 export function quickFix(signal: Signal, root: string): FixPlan | null {
   if (signal.kind === "port_in_use" && signal.port) {
@@ -50,6 +50,23 @@ export function quickFix(signal: Signal, root: string): FixPlan | null {
         ],
         source: "builtin",
       };
+    }
+    // Go: the module is in go.mod but go.sum lacks its checksums (e.g. go.mod edited by hand).
+    if (signal.language === "go" && signal.message.includes("missing go.sum entry")) {
+      const goDir = packageDirFor(root, file, "go");
+      const req = goRequirementFor(root, signal.module, goDir);
+      if (req) {
+        return {
+          summary: `go.mod requires ${req}, but go.sum has no checksums for it; download it at that version.`,
+          rootCause: "go.sum is missing entries for a module that go.mod already requires.",
+          confidence: 0.9,
+          actions: [
+            { type: "install_dependency", ecosystem: "go", packages: [req], ...(goDir !== "." ? { dir: goDir } : {}), reason: "add the module's go.sum entries without changing its version" },
+            { type: "restart", reason: "build again with the module available" },
+          ],
+          source: "builtin",
+        };
+      }
     }
     if (signal.language === "python") {
       const pyDir = packageDirFor(root, file, "python");

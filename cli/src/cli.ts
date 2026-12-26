@@ -275,8 +275,8 @@ async function doctor(root: string, reporter: Reporter, overrides: ConfigOverrid
       if (fatal) problems++;
     }
   };
-  const [major, minor] = process.versions.node.split(".").map(Number) as [number, number];
-  check(major > 18 || (major === 18 && minor >= 17), `node ${process.versions.node}`, `node ${process.versions.node} is too old (need >= 18.17)`);
+  const major = Number(process.versions.node.split(".")[0]);
+  check(major >= 20, `node ${process.versions.node}`, `node ${process.versions.node} is too old (need >= 20)`);
   let config;
   try {
     config = loadConfig(root, overrides);
@@ -289,6 +289,15 @@ async function doctor(root: string, reporter: Reporter, overrides: ConfigOverrid
   check(git.status === 0, "git repository (recent changes are used as evidence)", "not a git repository: diagnosis works, but without change history", false);
   if (process.platform !== "win32") {
     check(spawnSync("lsof", ["-v"]).error === undefined, "lsof available (port conflicts)", "lsof not found: port conflicts can be reported but not fixed", false);
+  }
+  // Toolchains the install fixes run (only checked in projects that use them).
+  for (const [marker, cmd, args, what] of [
+    ["go.mod", "go", ["version"], "Go module installs"],
+    ["Cargo.toml", "cargo", ["--version"], "Rust crate installs"],
+  ] as const) {
+    if (fs.existsSync(path.join(root, marker))) {
+      check(spawnSync(cmd, [...args]).error === undefined, `${cmd} available (${what})`, `${cmd} not found: ${what} can be proposed but not run`, false);
+    }
   }
   const provider = resolveProvider(config);
   if (!provider) {

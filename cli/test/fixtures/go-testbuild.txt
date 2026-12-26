@@ -1,0 +1,6 @@
+# example.com/shop [example.com/shop.test]
+./a_test.go:6:22: too many arguments in call to Sum
+	have ([]int, number)
+	want ([]int)
+FAIL	example.com/shop [build failed]
+FAIL

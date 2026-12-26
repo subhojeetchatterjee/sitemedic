@@ -1,0 +1,11 @@
+src/com/example/shop/Cart.java:9: error: cannot find symbol
+            sum += it.price() * it.quantity();
+                                  ^
+  symbol:   method quantity()
+  location: variable it of type Item
+src/com/example/shop/Cart.java:11: error: cannot find symbol
+        return sum + tax;
+                     ^
+  symbol:   variable tax
+  location: class Cart
+2 errors

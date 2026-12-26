@@ -1,0 +1,3 @@
+# example.com/shop
+# [example.com/shop]
+./main.go:7:19: fmt.Printf format %d has arg name of wrong type string

@@ -1,0 +1,8 @@
+panic: assignment to entry in nil map
+
+goroutine 1 [running]:
+main.(*Store).Add(...)
+	/home/dev/app/main.go:7
+main.main()
+	/home/dev/app/main.go:11 +0x3c
+exit status 2

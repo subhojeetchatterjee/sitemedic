@@ -1,0 +1,34 @@
+/home/dev/app/src/main/java/com/example/shop/Cart.java:9: error: cannot find symbol
+            sum += it.price() * it.quantity();
+                                  ^
+  symbol:   method quantity()
+  location: variable it of type Item
+/home/dev/app/src/main/java/com/example/shop/Cart.java:11: error: cannot find symbol
+        return sum + tax;
+                     ^
+  symbol:   variable tax
+  location: class Cart
+2 errors
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':compileJava'.
+> Compilation failed; see the compiler output below.
+  /home/dev/app/src/main/java/com/example/shop/Cart.java:11: error: cannot find symbol
+          return sum + tax;
+                       ^
+    symbol:   variable tax
+    location: class Cart
+  /home/dev/app/src/main/java/com/example/shop/Cart.java:9: error: cannot find symbol
+              sum += it.price() * it.quantity();
+                                    ^
+    symbol:   method quantity()
+    location: variable it of type Item
+  2 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights.
+
+BUILD FAILED in 16s

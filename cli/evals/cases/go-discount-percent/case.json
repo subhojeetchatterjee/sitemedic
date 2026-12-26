@@ -1,0 +1,5 @@
+{
+  "description": "Discounted() divides the int percent by 100 before converting, so every discount under 100% is 0.",
+  "language": "go",
+  "command": ["go", "test", "./..."]
+}

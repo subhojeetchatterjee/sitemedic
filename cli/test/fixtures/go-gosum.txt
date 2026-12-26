@@ -1,0 +1,2 @@
+main.go:6:2: missing go.sum entry for module providing package github.com/google/uuid (imported by example.com/shop); to add:
+	go get example.com/shop
