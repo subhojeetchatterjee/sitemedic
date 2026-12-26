@@ -67,7 +67,7 @@ runs:
         npx --yes "sitemedic@${version}" "${args[@]}" -- "$SITEMEDIC_COMMAND"
     - name: Upload the proposed patch
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: sitemedic-fix
         path: ${{ inputs.working-directory }}/.sitemedic/ci/
