@@ -1,9 +1,10 @@
-FROM node:20-alpine
+# Node 24: the OpenTelemetry SDK (sdk-node 0.303) requires Node >= 22.15.
+FROM node:24-alpine
 
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install --omit=dev --legacy-peer-deps
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 
 COPY . .
 
