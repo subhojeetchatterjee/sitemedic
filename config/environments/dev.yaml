@@ -20,11 +20,14 @@ vertex_ai:
   temperature: 0.7
 
 # Dynatrace Configuration
+# All optional: without a reachable Dynatrace MCP server the agent runs in demo
+# mode (see agent/source_factory.py). An empty webhook secret makes the webhook
+# endpoint reject every request.
 dynatrace:
-  tenant_url: ${DT_TENANT_URL}
-  api_token: ${DT_API_TOKEN}
+  tenant_url: ${DT_TENANT_URL:}
+  api_token: ${DT_API_TOKEN:}
   mcp_server_url: ${DT_MCP_SERVER_URL:http://localhost:3001}
-  webhook_secret: ${DT_WEBHOOK_SECRET}
+  webhook_secret: ${DT_WEBHOOK_SECRET:}
 
 # Cloud Run Services
 cloud_run:
