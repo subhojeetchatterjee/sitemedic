@@ -32,7 +32,7 @@ inputs:
     description: >-
       sitemedic npm version to run. Empty (the default) runs the version this
       action was released with, so pinning the action to a tag such as
-      cli-v0.1.2 also pins the CLI. "latest" always runs the newest release.
+      cli-v0.2.0 also pins the CLI. "latest" always runs the newest release.
     default: ""
 runs:
   using: composite

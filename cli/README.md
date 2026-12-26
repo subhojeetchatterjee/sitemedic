@@ -192,7 +192,7 @@ When the command fails, SiteMedic diagnoses it and publishes the fix without cha
 - `.sitemedic/ci/fix.patch` can be applied with `git apply`.
 - With `--github`, on a pull request, SiteMedic posts one review. Each edit that falls inside the PR's diff becomes a **suggestion** you can commit with one click; other edits are shown as a diff. The same failure on the same commit isn't posted twice.
 
-The job still fails with the command's own exit code. A ready-made action is in [`action.yml`](action.yml), with an example workflow in [`examples/github-workflow.yml`](examples/github-workflow.yml). It needs `permissions: pull-requests: write` and a model key stored as a repository secret. Pin the action to a release tag such as `@cli-v0.1.2` rather than `@main`; the tag also decides which `sitemedic` version runs (set `version:` to override).
+The job still fails with the command's own exit code. A ready-made action is in [`action.yml`](action.yml), with an example workflow in [`examples/github-workflow.yml`](examples/github-workflow.yml). It needs `permissions: pull-requests: write` and a model key stored as a repository secret. Pin the action to a release tag such as `@cli-v0.2.0` rather than `@main`; the tag also decides which `sitemedic` version runs (set `version:` to override).
 
 ## In VS Code
 
