@@ -36,6 +36,8 @@ jobs:
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+          # No dependency cache in a publishing job: a poisoned cache could end up in the release.
+          package-manager-cache: false
 
       - name: Set up Python (examples and evals run in the tests)
         uses: actions/setup-python@v7
@@ -80,8 +82,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: vscode/package-lock.json
+          # No dependency cache in a publishing job: a poisoned cache could end up in the release.
+          package-manager-cache: false
 
       - name: Check the tag matches package.json
         run: |
