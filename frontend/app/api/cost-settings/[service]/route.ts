@@ -3,10 +3,11 @@ import { agentUrl, agentApiKey } from "@/lib/agent";
 
 export const dynamic = "force-dynamic";
 
-export async function PUT(req: NextRequest, { params }: { params: { service: string } }) {
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ service: string }> }) {
+  const { service } = await params;
   try {
     const body = await req.json();
-    const res = await fetch(`${agentUrl()}/api/cost-settings/${params.service}`, {
+    const res = await fetch(`${agentUrl()}/api/cost-settings/${service}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",

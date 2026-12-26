@@ -1,26 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { Incident } from "@/lib/types";
 import Postmortem from "@/components/Postmortem";
 import Link from "next/link";
 
-export default function PostmortemPage({ params }: { params: { id: string } }) {
+export default function PostmortemPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const [incident, setIncident] = useState<Incident | null>(null);
 
   useEffect(() => {
-    getDoc(doc(db, "incidents", params.id)).then(snap => {
+    getDoc(doc(db, "incidents", id)).then(snap => {
       if (snap.exists()) setIncident(snap.data() as Incident);
     });
-  }, [params.id]);
+  }, [id]);
 
   if (!incident) return <div className="text-gray-500 text-sm">Loading…</div>;
 
   return (
     <div className="max-w-3xl">
-      <Link href={`/incidents/${params.id}`} className="text-sm text-gray-500 hover:text-gray-300 mb-4 inline-block">
+      <Link href={`/incidents/${id}`} className="text-sm text-gray-500 hover:text-gray-300 mb-4 inline-block">
         ← Back to incident
       </Link>
       {incident.postmortem ? (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { IncidentCluster, ClusterStep, Incident } from "@/lib/types";
@@ -84,17 +84,18 @@ function MemberCard({ incident }: { incident: Incident }) {
 }
 
 
-export default function ClusterPage({ params }: { params: { id: string } }) {
+export default function ClusterPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const [cluster, setCluster] = useState<IncidentCluster | null>(null);
   const [approving, setApproving] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsub = onSnapshot(doc(db, "incident_clusters", params.id), (snap) => {
+    const unsub = onSnapshot(doc(db, "incident_clusters", id), (snap) => {
       if (snap.exists()) setCluster(snap.data() as IncidentCluster);
     });
     return unsub;
-  }, [params.id]);
+  }, [id]);
 
   if (!cluster) {
     return <div className="text-gray-500 text-sm">Loading cluster…</div>;

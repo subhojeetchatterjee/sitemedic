@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 interface ScenarioMeta {
   id: string;
@@ -216,9 +217,9 @@ export default function DemoPage() {
               <> Problem ID: <span className="font-mono">{lastTriggered.problemId}</span></>
             )}
           </span>
-          <a href="/" className="text-green-400 hover:text-green-200 underline ml-4">
+          <Link href="/" className="text-green-400 hover:text-green-200 underline ml-4">
             View incidents →
-          </a>
+          </Link>
         </div>
       )}
 
@@ -331,7 +332,7 @@ export default function DemoPage() {
 
       <p className="text-xs text-gray-600">
         Incidents appear in the{" "}
-        <a href="/" className="underline hover:text-gray-400">main feed</a> within
+        <Link href="/" className="underline hover:text-gray-400">main feed</Link> within
         a few seconds of triggering. Gemini&apos;s reasoning trace streams in real time.
       </p>
     </div>

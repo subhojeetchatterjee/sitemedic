@@ -5,11 +5,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
   try {
     const upstream = await fetch(
-      `${agentUrl()}/api/incidents/${params.id}/cost-stream`,
+      `${agentUrl()}/api/incidents/${id}/cost-stream`,
       {
         headers: { Accept: "text/event-stream" },
         cache: "no-store",

@@ -5,11 +5,12 @@ export const dynamic = "force-dynamic";
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
   try {
     const res = await fetch(
-      `${agentUrl()}/api/audit?incident_id=${encodeURIComponent(params.id)}&limit=200`,
+      `${agentUrl()}/api/audit?incident_id=${encodeURIComponent(id)}&limit=200`,
       { cache: "no-store" },
     );
     const data = res.ok ? await res.json() : [];
