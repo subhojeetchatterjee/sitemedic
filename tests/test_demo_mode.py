@@ -406,11 +406,12 @@ class TestDemoModeSourceInit:
 
     def test_pause_and_resume_scheduler(self):
         src = self._make_source()
-        assert not src._scheduler_paused
-        src.pause_scheduler()
+        # Starts paused on purpose: scenarios are triggered by hand until resumed.
         assert src._scheduler_paused
         src.resume_scheduler()
         assert not src._scheduler_paused
+        src.pause_scheduler()
+        assert src._scheduler_paused
 
 
 # ── Tests: Async TelemetrySource interface ────────────────────────────────────
