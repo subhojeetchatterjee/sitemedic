@@ -1,6 +1,6 @@
 # Weekly dependency update pull requests for the published packages and the
 # workflows. Minor and patch updates are grouped into one pull request per
-# package; majors come separately. The hackathon cloud agent (agent/,
+# package; majors come separately, except the ones ignored below. The hackathon cloud agent (agent/,
 # frontend/, demo-app/) is left out to keep the noise down.
 version: 2
 updates:
@@ -11,6 +11,17 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Major versions need a deliberate upgrade, not a weekly bump:
+      # vitest 5 requires Node 22 (CI and engines.node still cover Node 20);
+      # @types/node must match the oldest supported Node (20);
+      # TypeScript majors change the compiler.
+      - dependency-name: vitest
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "cli"
 
@@ -25,6 +36,11 @@ updates:
       # Must stay in step with engines.vscode in vscode/package.json, or the
       # Marketplace rejects the package.
       - dependency-name: "@types/vscode"
+      # Same reasons as for the CLI above.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "vscode"
 
