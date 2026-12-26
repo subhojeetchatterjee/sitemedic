@@ -82,3 +82,6 @@ agent/demo_mode/recordings/raw/
 # ── Demo app build artifacts ─────────────────────────────────────────────────
 demo-app/dist/
 demo-app/.env
+
+# TypeScript incremental build cache
+*.tsbuildinfo
