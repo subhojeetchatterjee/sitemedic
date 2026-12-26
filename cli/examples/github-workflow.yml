@@ -20,8 +20,8 @@ jobs:
       - run: npm ci
       # Pin to a release tag (https://github.com/subhojeetchatterjee/sitemedic/releases),
       # not @main, so new releases reach your CI only when you change this line.
-      # The tag also picks the sitemedic version that runs (0.1.2 here).
-      - uses: subhojeetchatterjee/sitemedic/cli@cli-v0.1.2
+      # The tag also picks the sitemedic version that runs (0.2.0 here).
+      - uses: subhojeetchatterjee/sitemedic/cli@cli-v0.2.0
         with:
           command: npm test
           # Pick one provider; store the key as a repository secret.
