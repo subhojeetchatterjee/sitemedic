@@ -1,0 +1,39 @@
+# Weekly dependency update pull requests for the published packages and the
+# workflows. Minor and patch updates are grouped into one pull request per
+# package; majors come separately. The hackathon cloud agent (agent/,
+# frontend/, demo-app/) is left out to keep the noise down.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /cli
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "cli"
+
+  - package-ecosystem: npm
+    directory: /vscode
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Must stay in step with engines.vscode in vscode/package.json, or the
+      # Marketplace rejects the package.
+      - dependency-name: "@types/vscode"
+    commit-message:
+      prefix: "vscode"
+
+  - package-ecosystem: github-actions
+    directories: ["/", "/cli"]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
