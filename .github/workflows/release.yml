@@ -107,3 +107,44 @@ jobs:
         with:
           name: sitemedic-vscode-${{ github.ref_name }}
           path: vscode/sitemedic-vscode.vsix
+
+  github-release:
+    name: Create GitHub Release
+    needs: [npm, vscode]
+    # Runs after whichever publish job this tag started, once it has succeeded.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && contains(needs.*.result, 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release; this job gets no id-token, so it cannot publish
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Download the .vsix
+        if: startsWith(github.ref, 'refs/tags/vscode-v')
+        uses: actions/download-artifact@v4
+        with:
+          name: sitemedic-vscode-${{ github.ref_name }}
+          path: release-assets
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          case "$tag" in
+            cli-v*)    title="sitemedic CLI ${tag#cli-v}" ;;
+            vscode-v*) title="SiteMedic for VS Code ${tag#vscode-v}" ;;
+          esac
+          .github/scripts/release-notes.sh "$tag" > notes.md
+          assets=()
+          if [ -f release-assets/sitemedic-vscode.vsix ]; then
+            mv release-assets/sitemedic-vscode.vsix "release-assets/sitemedic-vscode-${tag#vscode-v}.vsix"
+            assets=(release-assets/*.vsix)
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # A re-run: refresh the notes and assets instead of failing.
+            gh release edit "$tag" --title "$title" --notes-file notes.md
+            if [ ${#assets[@]} -gt 0 ]; then gh release upload "$tag" "${assets[@]}" --clobber; fi
+          else
+            gh release create "$tag" --verify-tag --title "$title" --notes-file notes.md "${assets[@]}"
+          fi

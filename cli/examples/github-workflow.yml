@@ -18,9 +18,12 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
-      - uses: subhojeetchatterjee/sitemedic/cli@main
+      # Pin to a release tag (https://github.com/subhojeetchatterjee/sitemedic/releases),
+      # not @main, so new releases reach your CI only when you change this line.
+      - uses: subhojeetchatterjee/sitemedic/cli@cli-v0.1.1
         with:
           command: npm test
+          version: "0.1.1" # from cli-v0.1.2 on, the tag alone picks the matching version
           # Pick one provider; store the key as a repository secret.
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           # gemini-api-key: ${{ secrets.GEMINI_API_KEY }}

@@ -29,8 +29,11 @@ inputs:
     description: Project root.
     default: .
   version:
-    description: sitemedic npm version to run.
-    default: latest
+    description: >-
+      sitemedic npm version to run. Empty (the default) runs the version this
+      action was released with, so pinning the action to a tag such as
+      cli-v0.1.2 also pins the CLI. "latest" always runs the newest release.
+    default: ""
 runs:
   using: composite
   steps:
@@ -42,6 +45,7 @@ runs:
         # command or model name cannot inject shell code.
         SITEMEDIC_COMMAND: ${{ inputs.command }}
         SITEMEDIC_VERSION: ${{ inputs.version }}
+        SITEMEDIC_ACTION_PATH: ${{ github.action_path }}
         SITEMEDIC_POST_REVIEW: ${{ inputs.post-review }}
         SITEMEDIC_PROVIDER: ${{ inputs.provider }}
         SITEMEDIC_MODEL_INPUT: ${{ inputs.model }}
@@ -52,9 +56,15 @@ runs:
         if [ -n "$INPUT_GEMINI_API_KEY" ]; then export GEMINI_API_KEY="$INPUT_GEMINI_API_KEY"; fi
         if [ -n "$INPUT_ANTHROPIC_API_KEY" ]; then export ANTHROPIC_API_KEY="$INPUT_ANTHROPIC_API_KEY"; fi
         if [ -n "$SITEMEDIC_MODEL_INPUT" ]; then export SITEMEDIC_MODEL="$SITEMEDIC_MODEL_INPUT"; fi
+        version="$SITEMEDIC_VERSION"
+        if [ -z "$version" ]; then
+          # The action lives in cli/, next to the package.json of the release it came with.
+          version="$(node -p 'require(require("path").join(process.env.SITEMEDIC_ACTION_PATH, "package.json")).version')"
+        fi
+        echo "Running sitemedic@$version"
         args=(ci)
         if [ "$SITEMEDIC_POST_REVIEW" = "true" ]; then args+=(--github); fi
-        npx --yes "sitemedic@${SITEMEDIC_VERSION}" "${args[@]}" -- "$SITEMEDIC_COMMAND"
+        npx --yes "sitemedic@${version}" "${args[@]}" -- "$SITEMEDIC_COMMAND"
     - name: Upload the proposed patch
       if: failure()
       uses: actions/upload-artifact@v4
