@@ -29,16 +29,18 @@ jobs:
       run:
         working-directory: cli
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7
 
       # Trusted publishing needs Node >= 22.14 and npm >= 11.5.1.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+          # No dependency cache in a publishing job: a poisoned cache could end up in the release.
+          package-manager-cache: false
 
       - name: Set up Python (examples and evals run in the tests)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -75,13 +77,13 @@ jobs:
       run:
         working-directory: vscode
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: vscode/package-lock.json
+          # No dependency cache in a publishing job: a poisoned cache could end up in the release.
+          package-manager-cache: false
 
       - name: Check the tag matches package.json
         run: |
@@ -103,7 +105,7 @@ jobs:
         run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath sitemedic-vscode.vsix
 
       - name: Keep the .vsix with the run
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sitemedic-vscode-${{ github.ref_name }}
           path: vscode/sitemedic-vscode.vsix
@@ -117,11 +119,11 @@ jobs:
     permissions:
       contents: write # create the release; this job gets no id-token, so it cannot publish
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7
 
       - name: Download the .vsix
         if: startsWith(github.ref, 'refs/tags/vscode-v')
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sitemedic-vscode-${{ github.ref_name }}
           path: release-assets
