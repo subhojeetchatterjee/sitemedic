@@ -33,10 +33,10 @@ jobs:
       - name: Syntax check
         run: python -m py_compile agent/*.py
 
-      - name: Unit tests (demo mode)
+      - name: Unit tests
         run: |
           pip install pytest
-          python -m pytest tests/test_demo_mode.py -q
+          python -m pytest tests -q
 
       - name: Offline eval suite (mock telemetry, no model calls)
         run: |

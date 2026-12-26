@@ -34,7 +34,7 @@ done
 DT_TENANT_URL="${DT_TENANT_URL:-}"
 DT_API_TOKEN="${DT_API_TOKEN:-}"
 DT_MCP_SERVER_URL="${DT_MCP_SERVER_URL:-}"
-DT_WEBHOOK_SECRET="${DT_WEBHOOK_SECRET:-change-me}"
+DT_WEBHOOK_SECRET="${DT_WEBHOOK_SECRET:-}"  # empty: the agent rejects all Dynatrace webhooks (generate one with: openssl rand -hex 32)
 
 REGISTRY="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/sitemedic"
 AGENT_SVC="sitemedic-agent"

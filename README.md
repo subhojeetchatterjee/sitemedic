@@ -170,7 +170,7 @@ VERTEX_AI_LOCATION=us-central1
 DT_TENANT_URL=https://abc12345.live.dynatrace.com
 DT_API_TOKEN=dt0c01.XXXX...
 DT_MCP_SERVER_URL=https://abc12345.apps.dynatrace.com/platform-reserved/mcp-gateway/v0.1/servers/dynatrace-mcp/mcp
-DT_WEBHOOK_SECRET=some-random-secret
+DT_WEBHOOK_SECRET=            # openssl rand -hex 32; empty = Dynatrace webhooks are rejected
 
 # Firestore
 FIRESTORE_DATABASE=(default)
@@ -461,7 +461,7 @@ When `DEMO_PUBLIC=true`, all API Key requirements are bypassed.
 | `DT_TENANT_URL` | No* | Dynatrace environment URL |
 | `DT_API_TOKEN` | No* | Dynatrace API token |
 | `DT_MCP_SERVER_URL` | No* | Dynatrace MCP server URL |
-| `DT_WEBHOOK_SECRET` | No | Webhook HMAC secret |
+| `DT_WEBHOOK_SECRET` | No | Webhook HMAC secret (`openssl rand -hex 32`); empty rejects all webhooks |
 | `AGENT_API_KEY` | Yes | Protects approve/reject endpoints |
 | `DEMO_APP_URL` | Yes | URL of the demo target service |
 | `DEMO_APP_STABLE_REVISION` | No | Cloud Run stable revision tag |

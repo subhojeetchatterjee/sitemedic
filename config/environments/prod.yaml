@@ -24,7 +24,7 @@ dynatrace:
   tenant_url: ${DT_TENANT_URL:}
   api_token: ${DT_API_TOKEN:}
   mcp_server_url: ${DT_MCP_SERVER_URL:}
-  webhook_secret: ${DT_WEBHOOK_SECRET:change-me}
+  webhook_secret: ${DT_WEBHOOK_SECRET:}  # empty = webhooks rejected
 
 # Demo Mode Configuration
 demo_mode:
