@@ -2,7 +2,7 @@
 
 All notable changes to the `sitemedic` npm package. Versions follow [semantic versioning](https://semver.org/). Releases are tagged `cli-v<version>`.
 
-## Unreleased
+## 0.1.2 — 2026-12-26
 
 - Requires Node.js 20 or newer (Node 18 no longer gets security updates).
 - GitHub Action: runs the `sitemedic` version that matches the tag you pin (for example `@cli-v0.1.2` runs 0.1.2), instead of the newest one. Set `version:` to override.
