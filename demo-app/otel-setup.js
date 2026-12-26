@@ -3,12 +3,12 @@ const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumenta
 const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
 const { OTLPMetricExporter } = require('@opentelemetry/exporter-metrics-otlp-http');
 const { PeriodicExportingMetricReader } = require('@opentelemetry/sdk-metrics');
-const { Resource } = require('@opentelemetry/resources');
-const { SEMRESATTRS_SERVICE_NAME, SEMRESATTRS_SERVICE_VERSION } = require('@opentelemetry/semantic-conventions');
+const { resourceFromAttributes } = require('@opentelemetry/resources');
+const { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } = require('@opentelemetry/semantic-conventions');
 
-const resource = new Resource({
-  [SEMRESATTRS_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME || 'sitemedic-demo-app',
-  [SEMRESATTRS_SERVICE_VERSION]: process.env.SERVICE_VERSION || '1.0.0',
+const resource = resourceFromAttributes({
+  [ATTR_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME || 'sitemedic-demo-app',
+  [ATTR_SERVICE_VERSION]: process.env.SERVICE_VERSION || '1.0.0',
 });
 
 const dtEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
@@ -31,13 +31,21 @@ const metricExporter = new OTLPMetricExporter({
 const sdk = new NodeSDK({
   resource,
   traceExporter,
-  metricReader: new PeriodicExportingMetricReader({
-    exporter: metricExporter,
-    exportIntervalMillis: 15000,
-  }),
+  metricReaders: [
+    new PeriodicExportingMetricReader({
+      exporter: metricExporter,
+      exportIntervalMillis: Number(process.env.OTEL_METRIC_EXPORT_INTERVAL) || 15000,
+    }),
+  ],
   instrumentations: [getNodeAutoInstrumentations()],
 });
 
 sdk.start();
 
-process.on('SIGTERM', () => sdk.shutdown());
+// Flush telemetry, then exit. A SIGTERM handler replaces Node's default exit,
+// so without process.exit the container would wait for its kill timeout.
+process.once('SIGTERM', () => {
+  sdk.shutdown()
+    .catch(err => console.error('OpenTelemetry shutdown failed:', err))
+    .finally(() => process.exit(0));
+});
